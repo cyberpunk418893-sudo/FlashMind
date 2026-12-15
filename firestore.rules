@@ -1,0 +1,856 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'cyberpunk418893@gmail.com';
+    }
+
+    function isAppointedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function appointedRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', 'HALF_ADMIN');
+    }
+
+    function isHalfAdmin() {
+      return isAppointedAdmin() && appointedRole() == 'HALF_ADMIN';
+    }
+
+    function isSubAdmin() {
+      return isAppointedAdmin() && appointedRole() == 'SUB_ADMIN';
+    }
+
+    function isModerator() {
+      return isAppointedAdmin() && appointedRole() == 'MODERATOR';
+    }
+
+    function isEditor() {
+      return isAppointedAdmin() && appointedRole() == 'EDITOR';
+    }
+
+    function canModerateDecks() {
+      return isOwner() || isHalfAdmin() || isSubAdmin() || isModerator();
+    }
+
+    function canManageTemplates() {
+      return isOwner() || isHalfAdmin() || isSubAdmin() || isEditor();
+    }
+
+    function isSubordinateRole(role) {
+      return role in ['SUB_ADMIN', 'MODERATOR', 'EDITOR'];
+    }
+
+    function isValidStaffRole(role) {
+      return role in ['HALF_ADMIN', 'SUB_ADMIN', 'MODERATOR', 'EDITOR'];
+    }
+
+    function isAdmin() {
+      return isOwner() || isHalfAdmin();
+    }
+
+    function isValidThemeId(themeId) {
+      return themeId in ['AYZENIX_CYBER', 'OBSIDIAN_GOLD', 'EXECUTIVE_NAVY', 'ROYAL_INDIGO', 'EMERALD_EDITORIAL', 'CRIMSON_ACADEMIC', 'OXFORD_SCHOLAR', 'NORDIC_MINIMAL', 'HYPERNOVA_PLASMA', 'SOLARIS_TITANIUM', 'APEX_QUANTUM_V10', 'NEBULA_OMNI_V10', 'TITANIUM_V15', 'QUANTUM_PULSE_V15', 'QUANTUM_INFINITY_V20', 'NEBULA_PULSE_V20', 'AETHER_SINGULARITY_V25', 'SOLAR_AURORA_V25', 'HYPERNOVA_V30', 'CHROME_NOIR_V30'];
+    }
+
+    function isValidPhotoStyle(photoStyle) {
+      return photoStyle in ['DSLR_PHOTOJOURNALISM', 'CINEMATIC_STUDIO', 'ARCHITECTURAL_NATURAL', 'MACRO_DOCUMENTARY'];
+    }
+
+    function isValidLayoutTemplate(layoutTemplateId) {
+      return layoutTemplateId in ['AUTO_BALANCED', 'SPLIT_STORYTELLING', 'DATA_METRICS_FOCUS', 'HERO_VISUAL_SPOTLIGHT', 'COMPARISON_MATRIX'];
+    }
+
+    function isValidDeckStatus(status) {
+      return status in ['DRAFT', 'GENERATED', 'APPROVED', 'FEATURED'];
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidPresentation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+             (!('course' in data) || (data.course is string && data.course.size() <= 80)) &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.themeId is string && isValidThemeId(data.themeId) &&
+             (!('layoutTemplateId' in data) || (data.layoutTemplateId is string && isValidLayoutTemplate(data.layoutTemplateId))) &&
+             data.photoStyle is string && isValidPhotoStyle(data.photoStyle) &&
+             data.status is string && isValidDeckStatus(data.status) &&
+             data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 12 &&
+             data.slides is list && data.slides.size() >= 1 && data.slides.size() <= 12 &&
+             data.slides[0] is map &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             (!('joinCode' in data) || (data.joinCode is string && data.joinCode.size() <= 16)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidClassroomShare(data) {
+      return data.joinCode is string && isValidJoinCode(data.joinCode) &&
+             data.deckId is string && isValidId(data.deckId) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 100)) &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+             (!('course' in data) || (data.course is string && data.course.size() <= 80)) &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.themeId is string && isValidThemeId(data.themeId) &&
+             data.photoStyle is string && isValidPhotoStyle(data.photoStyle) &&
+             data.status is string && isValidDeckStatus(data.status) &&
+             data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 12 &&
+             data.slides is list && data.slides.size() >= 1 && data.slides.size() <= 12 &&
+             data.slides[0] is map &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBroadcast(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 600 &&
+             data.audience in ['ALL_STUDENTS', 'ADMINS_ONLY'] &&
+             data.priority in ['NORMAL', 'URGENT'] &&
+             (!('joinCode' in data) || (data.joinCode is string && data.joinCode.size() <= 16)) &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             (!('senderName' in data) || (data.senderName is string && data.senderName.size() <= 80)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFcmDevice(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fcmToken is string && data.fcmToken.size() >= 10 && data.fcmToken.size() <= 512 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             data.topicSubscribed is bool &&
+             data.platform == 'android' &&
+             (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPresenterProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+             (!('course' in data) || (data.course is string && data.course.size() <= 80)) &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.preferredThemeId is string && isValidThemeId(data.preferredThemeId) &&
+             (!('idCardNumber' in data) || (data.idCardNumber is string && data.idCardNumber.size() <= 32)) &&
+             (!('ssoProvider' in data) || (data.ssoProvider is string && data.ssoProvider in ['GOOGLE', 'AURIX_SSO'])) &&
+             (!('aurixSsoId' in data) || (data.aurixSsoId is string && data.aurixSsoId.size() <= 100)) &&
+             (!('aurixWorkspace' in data) || (data.aurixWorkspace is string && data.aurixWorkspace.size() <= 80)) &&
+             (!('aurixAccountsBackup' in data) || (data.aurixAccountsBackup is string && data.aurixAccountsBackup.size() <= 4000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isSafeHttpsOrHandle(val, maxLen) {
+      return val is string && val.size() <= maxLen &&
+             (val == '' || val.matches('^https://[^ \\t\\n\\r]+$') || !val.matches('.*:.*'));
+    }
+
+    function isValidAdminSettings(data) {
+      return (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 60)) &&
+             (!('brandTagline' in data) || (data.brandTagline is string && data.brandTagline.size() <= 140)) &&
+             (!('customApiKey' in data) || (data.customApiKey is string && data.customApiKey.size() <= 120)) &&
+             (!('customSupportPhone' in data) || (data.customSupportPhone is string && data.customSupportPhone.size() <= 20)) &&
+             data.institutionName is string && data.institutionName.size() >= 1 && data.institutionName.size() <= 120 &&
+             (!('defaultDepartment' in data) || (data.defaultDepartment is string && data.defaultDepartment.size() <= 100)) &&
+             data.defaultThemeId is string && isValidThemeId(data.defaultThemeId) &&
+             data.defaultSlideCount is int && data.defaultSlideCount >= 4 && data.defaultSlideCount <= 10 &&
+             data.photoRealismStyle is string && isValidPhotoStyle(data.photoRealismStyle) &&
+             (!('footerWatermark' in data) || (data.footerWatermark is string && data.footerWatermark.size() <= 120)) &&
+             data.publicTemplatesEnabled is bool &&
+             (!('supportInstagramUrl' in data) || isSafeHttpsOrHandle(data.supportInstagramUrl, 250)) &&
+             (!('supportWhatsAppUrl' in data) || isSafeHttpsOrHandle(data.supportWhatsAppUrl, 250)) &&
+             (!('supportFacebookUrl' in data) || isSafeHttpsOrHandle(data.supportFacebookUrl, 250)) &&
+             (!('latestVersionCode' in data) || (data.latestVersionCode is int && data.latestVersionCode >= 0 && data.latestVersionCode <= 999999)) &&
+             (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() <= 32)) &&
+             (!('updateApkUrl' in data) || (data.updateApkUrl is string && data.updateApkUrl.size() <= 400 && (data.updateApkUrl == '' || data.updateApkUrl.matches('^https://[^ \\t\\n\\r]+$')))) &&
+             (!('updateChangelog' in data) || (data.updateChangelog is string && data.updateChangelog.size() <= 600)) &&
+             (!('forceUpdate' in data) || data.forceUpdate is bool) &&
+             (!('aurixSsoEnabled' in data) || data.aurixSsoEnabled is bool) &&
+             (!('aurixSsoDomain' in data) || (data.aurixSsoDomain is string && data.aurixSsoDomain.size() <= 80)) &&
+             (!('aurixSsoPortalUrl' in data) || (data.aurixSsoPortalUrl is string && data.aurixSsoPortalUrl.size() <= 300 && (data.aurixSsoPortalUrl == '' || data.aurixSsoPortalUrl.matches('^https://[^ \\t\\n\\r]+$')))) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCuratedTemplate(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+             data.suggestedSlideCount is int && data.suggestedSlideCount >= 4 && data.suggestedSlideCount <= 10 &&
+             data.recommendedThemeId is string && isValidThemeId(data.recommendedThemeId) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             (!('role' in data) || isValidStaffRole(data.role)) &&
+             (!('idCardNumber' in data) || (data.idCardNumber is string && data.idCardNumber.size() <= 32)) &&
+             (!('inviteId' in data) || (data.inviteId is string && isValidId(data.inviteId))) &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdminInvite(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             data.role is string && isValidStaffRole(data.role) &&
+             (!('idCardNumber' in data) || (data.idCardNumber is string && data.idCardNumber.size() <= 32)) &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPresentationDraft(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.topic is string && data.topic.size() <= 200 &&
+             data.studentName is string && data.studentName.size() <= 80 &&
+             data.rollNumber is string && data.rollNumber.size() <= 40 &&
+             (!('course' in data) || (data.course is string && data.course.size() <= 80)) &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.themeId is string && isValidThemeId(data.themeId) &&
+             (!('layoutTemplateId' in data) || (data.layoutTemplateId is string && isValidLayoutTemplate(data.layoutTemplateId))) &&
+             data.photoStyle is string && isValidPhotoStyle(data.photoStyle) &&
+             data.slideCount is int && data.slideCount >= 4 && data.slideCount <= 10 &&
+             (!('activeDraftDeckId' in data) || (data.activeDraftDeckId is string && data.activeDraftDeckId.size() <= 128)) &&
+             (!('generationStage' in data) || (data.generationStage is string && data.generationStage.size() <= 160)) &&
+             (!('completedSlides' in data) || (data.completedSlides is int && data.completedSlides >= 0 && data.completedSlides <= 12)) &&
+             (!('totalSlides' in data) || (data.totalSlides is int && data.totalSlides >= 0 && data.totalSlides <= 12)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPresentationSession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.deckId is string && isValidId(data.deckId) &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+             (!('course' in data) || (data.course is string && data.course.size() <= 80)) &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.themeId is string && isValidThemeId(data.themeId) &&
+             data.photoStyle is string && isValidPhotoStyle(data.photoStyle) &&
+             data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 12 &&
+             data.lastSlideIndex is int && data.lastSlideIndex >= 0 && data.lastSlideIndex <= 11 &&
+             (!('editingNote' in data) || (data.editingNote is string && data.editingNote.size() <= 160)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudySession(data) {
+      return data.instructorUid is string && data.instructorUid.size() >= 1 && data.instructorUid.size() <= 128 &&
+             data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.track in ['PPT_MASTERY', 'CYBERSECURITY', 'CODING', 'ALL_IN_ONE'] &&
+             data.liveStatus in ['LIVE', 'SCHEDULED', 'ARCHIVED'] &&
+             (!('blackboardNotes' in data) || (data.blackboardNotes is string && data.blackboardNotes.size() <= 3000)) &&
+             (!('codeSnippet' in data) || (data.codeSnippet is string && data.codeSnippet.size() <= 3000)) &&
+             (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && (data.meetingLink == '' || data.meetingLink.matches('^https://[^ \\t\\n\\r]+$')))) &&
+             (!('pptTopicHint' in data) || (data.pptTopicHint is string && data.pptTopicHint.size() <= 200)) &&
+             (!('inAppRoomEnabled' in data) || data.inAppRoomEnabled is bool) &&
+             (!('cameraLive' in data) || data.cameraLive is bool) &&
+             (!('micLive' in data) || data.micLive is bool) &&
+             (!('liveStageMode' in data) || data.liveStageMode in ['STAGE', 'WHITEBOARD', 'SLIDES', 'CODE']) &&
+             (!('liveTranscriptLine' in data) || (data.liveTranscriptLine is string && data.liveTranscriptLine.size() <= 600)) &&
+             (!('whiteboardJson' in data) || (data.whiteboardJson is string && data.whiteboardJson.size() <= 25000)) &&
+             (!('liveSlidePayloadJson' in data) || (data.liveSlidePayloadJson is string && data.liveSlidePayloadJson.size() <= 10000)) &&
+             (!('recapDeckId' in data) || (data.recapDeckId is string && (data.recapDeckId == '' || isValidId(data.recapDeckId)))) &&
+             (!('recapJoinCode' in data) || (data.recapJoinCode is string && (data.recapJoinCode == '' || isValidJoinCode(data.recapJoinCode)))) &&
+             (!('recapDeckTitle' in data) || (data.recapDeckTitle is string && data.recapDeckTitle.size() <= 200)) &&
+             (!('recapSlideCount' in data) || (data.recapSlideCount is int && data.recapSlideCount >= 0 && data.recapSlideCount <= 12)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudyParticipant(data) {
+      return data.sessionId is string && isValidId(data.sessionId) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.roleLabel in ['HOST', 'STUDENT'] &&
+             data.handRaised is bool &&
+             data.micActive is bool &&
+             data.cameraActive is bool &&
+             data.joinedAt is timestamp && data.joinedAt <= request.time &&
+             data.lastSeenAt is timestamp && data.lastSeenAt <= request.time;
+    }
+
+    function isValidStudyDoubt(data) {
+      return data.sessionId is string && isValidId(data.sessionId) &&
+             data.sessionInstructorUid is string && data.sessionInstructorUid.size() >= 1 && data.sessionInstructorUid.size() <= 128 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 600 &&
+             (!('instructorReply' in data) || (data.instructorReply is string && data.instructorReply.size() <= 1200)) &&
+             data.resolved is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+             data.category in ['BUG_REPORT', 'FEATURE_REQUEST', 'EXPORT_HELP', 'STUDY_SUPPORT', 'GENERAL_FEEDBACK'] &&
+             data.priority in ['LOW', 'NORMAL', 'HIGH'] &&
+             data.status in ['OPEN', 'IN_REVIEW', 'RESOLVED'] &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+             (!('deviceSummary' in data) || (data.deviceSummary is string && data.deviceSummary.size() <= 160)) &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1200)) &&
+             (!('repliedBy' in data) || (data.repliedBy is string && data.repliedBy.size() <= 80)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserActivityLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+             data.category in ['SESSION', 'DECK_CREATE', 'DECK_ERROR', 'AI_STUDIO', 'EXPORT', 'CLASSROOM', 'SUPPORT', 'AUTO_FIX', 'BURST_ALERT', 'ADMIN_ACTION'] &&
+             data.severity in ['INFO', 'WATCH', 'WARNING', 'CRITICAL'] &&
+             data.actionTitle is string && data.actionTitle.size() >= 1 && data.actionTitle.size() <= 120 &&
+             (!('detail' in data) || (data.detail is string && data.detail.size() <= 600)) &&
+             (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+             data.reviewedByAdmin is bool &&
+             (!('adminResolutionNote' in data) || (data.adminResolutionNote is string && data.adminResolutionNote.size() <= 400)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- PRESENTATIONS COLLECTION ---
+    match /presentations/{deckId} {
+      allow get: if isSignedIn() && isValidId(deckId) &&
+                    (existing().userId == request.auth.uid || canModerateDecks());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || canModerateDecks());
+
+      allow create: if isSignedIn() &&
+                       isValidId(deckId) &&
+                       isValidPresentation(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status in ['DRAFT', 'GENERATED'] &&
+                       incoming().keys().hasAll(['userId', 'topic', 'studentName', 'rollNumber', 'themeId', 'photoStyle', 'status', 'slideCount', 'slides', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'layoutTemplateId', 'status', 'slideCount', 'slides', 'adminNote', 'joinCode', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(deckId) &&
+                       isValidPresentation(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOwner() ||
+                         (
+                           isHalfAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'joinCode', 'updatedAt'])
+                         ) ||
+                         (
+                           (isSubAdmin() || isModerator()) &&
+                           incoming().status in ['GENERATED', 'APPROVED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['joinCode', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status != 'APPROVED' &&
+                           existing().status != 'FEATURED' &&
+                           incoming().status in ['DRAFT', 'GENERATED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'layoutTemplateId', 'status', 'slideCount', 'slides', 'joinCode', 'updatedAt'])
+                         )
+                       );
+
+      // Appointed staff cannot permanently delete other users' decks; only Owner or deck author can delete.
+      allow delete: if isSignedIn() && isValidId(deckId) &&
+                       (existing().userId == request.auth.uid || isOwner());
+    }
+
+    // --- AUTO-SAVED PRESENTATION DRAFTS (STRICT PER-USER ISOLATION) ---
+    match /presentation_drafts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPresentationDraft(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'topic', 'studentName', 'rollNumber', 'themeId', 'photoStyle', 'slideCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'layoutTemplateId', 'slideCount', 'activeDraftDeckId', 'generationStage', 'completedSlides', 'totalSlides', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPresentationDraft(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'layoutTemplateId', 'slideCount', 'activeDraftDeckId', 'generationStage', 'completedSlides', 'totalSlides', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- SAVED RESUME-EDITING PRESENTATION METADATA (STRICT PER-USER ISOLATION) ---
+    match /presentation_sessions/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPresentationSession(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'deckId', 'topic', 'studentName', 'rollNumber', 'themeId', 'photoStyle', 'slideCount', 'lastSlideIndex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'deckId', 'topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'slideCount', 'lastSlideIndex', 'editingNote', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPresentationSession(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['deckId', 'topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'slideCount', 'lastSlideIndex', 'editingNote', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- CLASSROOM QR & JOIN CODE SHARES ---
+    match /classroom_shares/{joinCode} {
+      // Classmates or teachers with the specific 6-char Join Code can get that share directly;
+      // unfiltered listing is restricted to the deck owner or admins.
+      allow get: if isSignedIn() && isValidJoinCode(joinCode);
+      allow list: if isSignedIn() &&
+                     (resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidJoinCode(joinCode) &&
+                       isValidClassroomShare(incoming()) &&
+                       incoming().joinCode == joinCode &&
+                       (incoming().ownerUid == request.auth.uid || isAdmin()) &&
+                       incoming().keys().hasAll(['joinCode', 'deckId', 'ownerUid', 'topic', 'studentName', 'rollNumber', 'themeId', 'photoStyle', 'status', 'slideCount', 'slides', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['joinCode', 'deckId', 'ownerUid', 'ownerName', 'topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'status', 'slideCount', 'slides', 'active', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidJoinCode(joinCode) &&
+                       isValidClassroomShare(incoming()) &&
+                       (existing().ownerUid == request.auth.uid || isAdmin()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().joinCode == existing().joinCode &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'studentName', 'rollNumber', 'course', 'institution', 'themeId', 'photoStyle', 'status', 'slideCount', 'slides', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidJoinCode(joinCode) &&
+                       (existing().ownerUid == request.auth.uid || isOwner());
+    }
+
+    // --- OWNER PUSH BROADCAST ANNOUNCEMENTS ---
+    match /broadcasts/{broadcastId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isOwner() &&
+                       isValidId(broadcastId) &&
+                       isValidBroadcast(incoming()) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'message', 'audience', 'priority', 'senderUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'message', 'audience', 'priority', 'joinCode', 'senderUid', 'senderName', 'createdAt']);
+
+      allow update: if false;
+      allow delete: if isOwner() && isValidId(broadcastId);
+    }
+
+    // --- FCM DEVICE REGISTRATIONS ---
+    match /fcm_devices/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidFcmDevice(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fcmToken', 'topicSubscribed', 'platform', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fcmToken', 'email', 'displayName', 'topicSubscribed', 'platform', 'appVersion', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidFcmDevice(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fcmToken', 'email', 'displayName', 'topicSubscribed', 'platform', 'appVersion', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) &&
+                       (request.auth.uid == userId || isOwner());
+    }
+
+    // --- USER PRESENTER PROFILES (STRICT PII ISOLATION + OWNER/ADMIN MANAGEMENT) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || isOwner() || isHalfAdmin());
+      allow list: if isOwner() || isHalfAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (request.auth.uid == userId || isOwner()) &&
+                       isValidPresenterProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'studentName', 'rollNumber', 'preferredThemeId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentName', 'rollNumber', 'course', 'institution', 'preferredThemeId', 'idCardNumber', 'ssoProvider', 'aurixSsoId', 'aurixWorkspace', 'aurixAccountsBackup', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (request.auth.uid == userId || isOwner()) &&
+                       isValidPresenterProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'rollNumber', 'course', 'institution', 'preferredThemeId', 'idCardNumber', 'ssoProvider', 'aurixSsoId', 'aurixWorkspace', 'aurixAccountsBackup', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) &&
+                       (request.auth.uid == userId || isOwner());
+    }
+
+    // --- GLOBAL SETTINGS (OWNER FULL-CONTROL ONLY) ---
+    match /admin_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isOwner();
+
+      allow create: if isOwner() &&
+                       isValidId(settingId) &&
+                       settingId == 'global' &&
+                       isValidAdminSettings(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['institutionName', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'publicTemplatesEnabled', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'updatedBy', 'updatedAt']);
+
+      allow update: if isOwner() &&
+                       isValidId(settingId) &&
+                       settingId == 'global' &&
+                       isValidAdminSettings(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- CURATED TEMPLATES (OWNER + HALF-ADMIN + SUB-ADMIN + EDITOR) ---
+    match /curated_templates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId);
+      allow list: if isSignedIn();
+
+      allow create: if canManageTemplates() &&
+                       isValidId(templateId) &&
+                       isValidCuratedTemplate(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'category', 'suggestedSlideCount', 'recommendedThemeId', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'category', 'description', 'suggestedSlideCount', 'recommendedThemeId', 'createdBy', 'createdAt', 'updatedAt']);
+
+      allow update: if canManageTemplates() &&
+                       isValidId(templateId) &&
+                       isValidCuratedTemplate(incoming()) &&
+                       (isOwner() || existing().createdBy == request.auth.uid) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'description', 'suggestedSlideCount', 'recommendedThemeId', 'updatedAt']);
+
+      allow delete: if canManageTemplates() && isValidId(templateId) &&
+                       (isOwner() || existing().createdBy == request.auth.uid);
+    }
+
+    // --- ADMIN ROLE REGISTRY (OWNER APPOINTS ALL; HALF-ADMIN APPOINTS/REVOKES SUB_ADMIN/MODERATOR/EDITOR) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) &&
+                    (request.auth.uid == adminUid || isOwner() || isHalfAdmin());
+      allow list: if isOwner() || isHalfAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isValidAdminUser(incoming()) &&
+                       incoming().keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'idCardNumber', 'inviteId', 'grantedBy', 'createdAt']) &&
+                       (
+                         (isOwner() && incoming().grantedBy == request.auth.uid) ||
+                         (
+                           isHalfAdmin() &&
+                           incoming().grantedBy == request.auth.uid &&
+                           'role' in incoming() &&
+                           isSubordinateRole(incoming().role)
+                         ) ||
+                         (
+                           request.auth.uid == adminUid &&
+                           request.auth.token.email_verified == true &&
+                           'inviteId' in incoming() &&
+                           exists(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)) &&
+                           get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.email == request.auth.token.email.lower() &&
+                           incoming().email == request.auth.token.email.lower() &&
+                           incoming().get('role', 'HALF_ADMIN') == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.role &&
+                           incoming().get('idCardNumber', '') == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.get('idCardNumber', '') &&
+                           incoming().grantedBy == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.grantedBy
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isValidAdminUser(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().grantedBy == existing().grantedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isOwner() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'idCardNumber'])
+                         ) ||
+                         (
+                           isHalfAdmin() &&
+                           isSubordinateRole(existing().get('role', '')) &&
+                           (!('role' in incoming()) || isSubordinateRole(incoming().role)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'idCardNumber'])
+                         )
+                       );
+      allow delete: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       (
+                         isOwner() ||
+                         (isHalfAdmin() && isSubordinateRole(existing().get('role', '')))
+                       );
+    }
+
+    // --- ADMIN INVITES (OWNER & HALF-ADMIN ISSUE INVITES; INVITED USER CLAIMS OWN INVITE) ---
+    match /admin_invites/{inviteId} {
+      allow get: if isOwner() ||
+                    isHalfAdmin() ||
+                    (isSignedIn() && request.auth.token.email_verified == true &&
+                     existing().email == request.auth.token.email.lower());
+
+      allow list: if isOwner() ||
+                     isHalfAdmin() ||
+                     (isSignedIn() && request.auth.token.email_verified == true &&
+                      resource.data.email == request.auth.token.email.lower());
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidAdminInvite(incoming()) &&
+                       incoming().grantedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['email', 'role', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'idCardNumber', 'grantedBy', 'createdAt']) &&
+                       (
+                         isOwner() ||
+                         (isHalfAdmin() && isSubordinateRole(incoming().role))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidAdminInvite(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().role == existing().role &&
+                       incoming().grantedBy == existing().grantedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isOwner() ||
+                         (isHalfAdmin() && isSubordinateRole(existing().get('role', '')))
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'idCardNumber']);
+      allow delete: if isOwner() ||
+                       (isHalfAdmin() && isSubordinateRole(existing().get('role', ''))) ||
+                       (isSignedIn() && request.auth.token.email_verified == true &&
+                        existing().email == request.auth.token.email.lower());
+    }
+
+    // --- ONLINE STUDY HUB LIVE CLASSROOMS, PARTICIPANTS & DOUBTS ---
+    match /study_sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidStudySession(incoming()) &&
+                       incoming().instructorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['instructorUid', 'instructorName', 'title', 'track', 'liveStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['instructorUid', 'instructorName', 'title', 'track', 'liveStatus', 'blackboardNotes', 'codeSnippet', 'meetingLink', 'pptTopicHint', 'inAppRoomEnabled', 'cameraLive', 'micLive', 'liveStageMode', 'liveTranscriptLine', 'whiteboardJson', 'liveSlidePayloadJson', 'recapDeckId', 'recapJoinCode', 'recapDeckTitle', 'recapSlideCount', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidStudySession(incoming()) &&
+                       (existing().instructorUid == request.auth.uid || isOwner()) &&
+                       incoming().instructorUid == existing().instructorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'track', 'liveStatus', 'blackboardNotes', 'codeSnippet', 'meetingLink', 'pptTopicHint', 'inAppRoomEnabled', 'cameraLive', 'micLive', 'liveStageMode', 'liveTranscriptLine', 'whiteboardJson', 'liveSlidePayloadJson', 'recapDeckId', 'recapJoinCode', 'recapDeckTitle', 'recapSlideCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       (existing().instructorUid == request.auth.uid || isOwner());
+
+      match /participants/{participantUid} {
+        allow get, list: if isSignedIn() && isValidId(sessionId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantUid) &&
+                         participantUid == request.auth.uid &&
+                         isValidStudyParticipant(incoming()) &&
+                         incoming().sessionId == sessionId &&
+                         incoming().uid == request.auth.uid &&
+                         incoming().keys().hasAll(['sessionId', 'uid', 'displayName', 'roleLabel', 'handRaised', 'micActive', 'cameraActive', 'joinedAt', 'lastSeenAt']) &&
+                         incoming().keys().hasOnly(['sessionId', 'uid', 'displayName', 'roleLabel', 'handRaised', 'micActive', 'cameraActive', 'joinedAt', 'lastSeenAt']);
+
+        allow update: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantUid) &&
+                         isValidStudyParticipant(incoming()) &&
+                         incoming().sessionId == existing().sessionId &&
+                         incoming().uid == existing().uid &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         (
+                           (
+                             participantUid == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'handRaised', 'micActive', 'cameraActive', 'lastSeenAt'])
+                           ) ||
+                           (
+                             (isOwner() || get(/databases/$(database)/documents/study_sessions/$(sessionId)).data.instructorUid == request.auth.uid) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['handRaised', 'micActive', 'lastSeenAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantUid) &&
+                         (participantUid == request.auth.uid || isOwner() || get(/databases/$(database)/documents/study_sessions/$(sessionId)).data.instructorUid == request.auth.uid);
+      }
+
+      match /doubts/{doubtId} {
+        allow get: if isSignedIn() && isValidId(sessionId) && isValidId(doubtId);
+        allow list: if isSignedIn() && isValidId(sessionId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(doubtId) &&
+                         isValidStudyDoubt(incoming()) &&
+                         incoming().sessionId == sessionId &&
+                         incoming().studentUid == request.auth.uid &&
+                         incoming().resolved == false &&
+                         incoming().keys().hasAll(['sessionId', 'sessionInstructorUid', 'studentUid', 'studentName', 'question', 'resolved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['sessionId', 'sessionInstructorUid', 'studentUid', 'studentName', 'question', 'instructorReply', 'resolved', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(doubtId) &&
+                         isValidStudyDoubt(incoming()) &&
+                         incoming().sessionId == existing().sessionId &&
+                         incoming().sessionInstructorUid == existing().sessionInstructorUid &&
+                         incoming().studentUid == existing().studentUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (isOwner() || existing().sessionInstructorUid == request.auth.uid) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['instructorReply', 'resolved', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(doubtId) &&
+                         (isOwner() || existing().sessionInstructorUid == request.auth.uid || existing().studentUid == request.auth.uid);
+      }
+    }
+
+    // --- USER FEEDBACK & SUPPORT DESK TICKETS ---
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) &&
+                    (existing().userId == request.auth.uid || canModerateDecks());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || canModerateDecks());
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'userName', 'category', 'priority', 'status', 'rating', 'subject', 'message', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'userEmail', 'category', 'priority', 'status', 'rating', 'subject', 'message', 'deviceSummary', 'adminReply', 'repliedBy', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           canModerateDecks() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'repliedBy', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'OPEN' &&
+                           incoming().status == 'OPEN' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['category', 'priority', 'rating', 'subject', 'message', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(ticketId) &&
+                       (existing().userId == request.auth.uid || isOwner());
+    }
+
+    // --- AI ADMIN SENTINEL: USER ACTIVITY & DIAGNOSTIC TELEMETRY ---
+    match /user_activity_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) &&
+                    (existing().userId == request.auth.uid || canModerateDecks());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || canModerateDecks());
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidUserActivityLog(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().reviewedByAdmin == false &&
+                       incoming().keys().hasAll(['userId', 'userName', 'category', 'severity', 'actionTitle', 'reviewedByAdmin', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'userEmail', 'category', 'severity', 'actionTitle', 'detail', 'targetId', 'reviewedByAdmin', 'adminResolutionNote', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(logId) &&
+                       canModerateDecks() &&
+                       isValidUserActivityLog(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reviewedByAdmin', 'severity', 'adminResolutionNote', 'updatedAt']);
+
+      allow delete: if isOwner();
+    }
+  }
+}

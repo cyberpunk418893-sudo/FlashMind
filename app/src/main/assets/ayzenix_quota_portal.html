@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>AYZENIX AI Engine &amp; Quota Hub</title>
+<style>
+  :root {
+    --bg: #050811;
+    --surface: rgba(15, 23, 42, 0.82);
+    --surface-alt: rgba(17, 24, 39, 0.92);
+    --border: rgba(0, 212, 255, 0.24);
+    --cyan: #00d4ff;
+    --crimson: #ff2e54;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(0, 212, 255, 0.14), transparent 42%),
+      radial-gradient(circle at 88% 14%, rgba(255, 46, 84, 0.14), transparent 45%),
+      radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.08), transparent 45%),
+      var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    padding: 16px 14px 36px;
+  }
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-orb {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--cyan), var(--crimson));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 18px;
+    color: #050811;
+    letter-spacing: -0.5px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--cyan);
+    font-weight: 600;
+    letter-spacing: 0.4px;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--amber);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+  .hero-card {
+    padding: 18px;
+    border-radius: 20px;
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(22, 16, 36, 0.88));
+    border: 1px solid rgba(255, 46, 84, 0.38);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  }
+  .hero-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fda4af;
+    background: rgba(255, 46, 84, 0.16);
+    border: 1px solid rgba(255, 46, 84, 0.35);
+    margin-bottom: 10px;
+  }
+  .hero-card h1 {
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    color: #ffffff;
+  }
+  .hero-card p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .timer-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(5, 8, 17, 0.72);
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    margin-bottom: 14px;
+  }
+  .timer-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .timer-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .cta-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 460px) {
+    .cta-row { grid-template-columns: 1fr; }
+  }
+  .btn {
+    border: none;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: transform 0.12s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--cyan), #0284c7);
+    color: #03101e;
+  }
+  .btn-secondary {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+  }
+  .section-card {
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 4px;
+    color: #ffffff;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .model-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .model-item {
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--surface-alt);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .model-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .model-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .model-id {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: monospace;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .tag-green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+  .tag-cyan { background: rgba(0, 212, 255, 0.14); color: #67e8f9; border: 1px solid rgba(0, 212, 255, 0.35); }
+  .tag-amber { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.38); }
+  .bar-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+  .tips-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .tips-list li {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    font-size: 12.5px;
+    color: #cbd5e1;
+  }
+  .tip-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: rgba(0, 212, 255, 0.16);
+    color: var(--cyan);
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .footer {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--muted);
+    padding-top: 6px;
+  }
+  .footer strong { color: var(--cyan); }
+  .toast {
+    display: none;
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f172a;
+    border: 1px solid var(--cyan);
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+    z-index: 99;
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-orb">AZ</div>
+        <div>
+          <div class="brand-title">AYZENIX QUOTA HUB</div>
+          <div class="brand-sub">ayzenix://quota-hub &bull; Built-in Web Portal</div>
+        </div>
+      </div>
+      <div class="status-pill">
+        <span class="dot"></span>
+        <span>Peak Traffic Shield</span>
+      </div>
+    </header>
+
+    <section class="hero-card">
+      <span class="hero-badge">RATE-LIMIT &amp; ENGINE RECOVERY</span>
+      <h1>AI Engine Quota Temporarily Busy</h1>
+      <p>
+        High demand hit the active model window. AYZENIX automatically protects your draft in cloud storage and lets you switch instantly to an available high-speed model in our 4-Tier Ladder.
+      </p>
+      <div class="timer-box">
+        <div>
+          <div class="timer-label">Next Minute Quota Window Reset</div>
+          <div class="timer-value" id="countdown">00:45</div>
+        </div>
+        <div style="text-align:right">
+          <div class="timer-label">Active Failover Pool</div>
+          <div style="font-size:14px;font-weight:800;color:#10b981">4 Models Ready</div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <button class="btn btn-primary" onclick="activateFlashLite()">
+          &#9889; Switch to Flash-Lite 3.5
+        </button>
+        <button class="btn btn-secondary" onclick="activateAutoLadder()">
+          &#128737; Use 4-Tier Auto Ladder
+        </button>
+      </div>
+    </section>
+
+    <section class="section-card">
+      <div class="section-title">AYZENIX 4-Model Capacity Matrix</div>
+      <div class="section-sub">If one engine hits its per-minute request cap, select a lighter tier or Auto-Ladder.</div>
+      <div class="model-grid">
+        <div class="model-item">
+          <div class="model-head">
+            <div>
+              <div class="model-name">Gemini 3.5 Flash-Lite</div>
+              <div class="model-id">Tier 2 &bull; Minimum Quota Footprint</div>
+            </div>
+            <span class="tag tag-green">FASTEST &bull; HIGHEST HEADROOM</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:92%;background:#10b981;"></div></div>
+        </div>
+
+        <div class="model-item">
+          <div class="model-head">
+            <div>
+              <div class="model-name">Gemini 4 Hydrogen</div>
+              <div class="model-id">Tier 1 &bull; Flagship Speed &amp; Visual Quality</div>
+            </div>
+            <span class="tag tag-cyan">FLAGSHIP MULTIMODAL</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:74%;background:#00d4ff;"></div></div>
+        </div>
+
+        <div class="model-item">
+          <div class="model-head">
+            <div>
+              <div class="model-name">Gemini 3.8 Flash</div>
+              <div class="model-id">Tier 3 &bull; Balanced Studio Workhorse</div>
+            </div>
+            <span class="tag tag-cyan">BALANCED CAPACITY</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:80%;background:#38bdf8;"></div></div>
+        </div>
+
+        <div class="model-item">
+          <div class="model-head">
+            <div>
+              <div class="model-name">Gemini 4 Argon</div>
+              <div class="model-id">Tier 4 &bull; Academic Deep Reasoning</div>
+            </div>
+            <span class="tag tag-amber">PRO REASONING</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:65%;background:#f59e0b;"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-card">
+      <div class="section-title">How to Clear Quota Errors Immediately</div>
+      <div class="section-sub">Follow these steps inside AYZENIX Studio to resume generation without losing slides:</div>
+      <ul class="tips-list">
+        <li>
+          <span class="tip-num">1</span>
+          <span>Tap <strong>Switch to Flash-Lite 3.5</strong> above &mdash; it uses minimal tokens per request and bypasses flagship burst limits.</span>
+        </li>
+        <li>
+          <span class="tip-num">2</span>
+          <span>Keep slide count between <strong>4 to 6 slides</strong> when traffic is high, then expand slides individually in the Deck Viewer.</span>
+        </li>
+        <li>
+          <span class="tip-num">3</span>
+          <span>Wait for the <strong>45-second minute-window timer</strong> above to reset, then tap Retry or Resume Draft &mdash; your progress is auto-saved.</span>
+        </li>
+      </ul>
+      <div style="margin-top:14px;">
+        <button class="btn btn-secondary" style="width:100%;" onclick="closePortal()">
+          Return to AYZENIX Studio
+        </button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Powered by <strong>AYZENIX Cloud Studio</strong> &bull; Hack The Limits &bull; <strong>ayzenix://quota-hub</strong>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    var sec = 45;
+    var el = document.getElementById("countdown");
+    setInterval(function() {
+      if (sec > 0) {
+        sec--;
+      } else {
+        sec = 60;
+      }
+      var s = sec < 10 ? "0" + sec : "" + sec;
+      el.textContent = "00:" + s;
+    }, 1000);
+
+    function showToast(msg) {
+      var t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(function() { t.style.display = "none"; }, 2200);
+    }
+
+    function activateFlashLite() {
+      if (window.AyzenixPortal && window.AyzenixPortal.switchToFlashLite) {
+        window.AyzenixPortal.switchToFlashLite();
+      } else {
+        showToast("Opening AYZENIX with Flash-Lite 3.5...");
+        window.location.href = "ayzenix://quota-hub?action=flash_lite";
+      }
+    }
+
+    function activateAutoLadder() {
+      if (window.AyzenixPortal && window.AyzenixPortal.switchToAutoLadder) {
+        window.AyzenixPortal.switchToAutoLadder();
+      } else {
+        showToast("Opening AYZENIX with 4-Tier Auto Ladder...");
+        window.location.href = "ayzenix://quota-hub?action=auto_ladder";
+      }
+    }
+
+    function closePortal() {
+      if (window.AyzenixPortal && window.AyzenixPortal.closePortal) {
+        window.AyzenixPortal.closePortal();
+      } else {
+        window.location.href = "ayzenix://quota-hub";
+      }
+    }
+  </script>
+</body>
+</html>

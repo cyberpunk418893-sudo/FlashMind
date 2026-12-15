@@ -1,0 +1,428 @@
+{
+  "entities": {
+    "PresentationDeck": {
+      "title": "PresentationDeck",
+      "description": "An AI-generated PowerPoint presentation deck with student metadata, theme, and structured slides.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the presentation creator." },
+        "topic": { "type": "string", "description": "Presentation topic entered by the user." },
+        "studentName": { "type": "string", "description": "Presenter / Student full name." },
+        "rollNumber": { "type": "string", "description": "Student Roll Number or ID." },
+        "course": { "type": "string", "description": "Course, class, or subject name." },
+        "institution": { "type": "string", "description": "College, university, or organization name." },
+        "themeId": {
+          "type": "string",
+          "enum": ["AYZENIX_CYBER", "OBSIDIAN_GOLD", "EXECUTIVE_NAVY", "ROYAL_INDIGO", "EMERALD_EDITORIAL", "CRIMSON_ACADEMIC", "OXFORD_SCHOLAR", "NORDIC_MINIMAL", "HYPERNOVA_PLASMA", "SOLARIS_TITANIUM", "APEX_QUANTUM_V10", "NEBULA_OMNI_V10", "TITANIUM_V15", "QUANTUM_PULSE_V15", "QUANTUM_INFINITY_V20", "NEBULA_PULSE_V20", "AETHER_SINGULARITY_V25", "SOLAR_AURORA_V25", "HYPERNOVA_V30", "CHROME_NOIR_V30"]
+        },
+        "photoStyle": {
+          "type": "string",
+          "enum": ["DSLR_PHOTOJOURNALISM", "CINEMATIC_STUDIO", "ARCHITECTURAL_NATURAL", "MACRO_DOCUMENTARY"]
+        },
+        "layoutTemplateId": {
+          "type": "string",
+          "enum": ["AUTO_BALANCED", "SPLIT_STORYTELLING", "DATA_METRICS_FOCUS", "HERO_VISUAL_SPOTLIGHT", "COMPARISON_MATRIX"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "GENERATED", "APPROVED", "FEATURED"]
+        },
+        "slideCount": { "type": "integer", "description": "Total number of slides in the deck." },
+        "slides": { "type": "array", "description": "Bounded list of structured slides (1..12)." },
+        "adminNote": { "type": "string", "description": "Optional review note added by an admin." },
+        "joinCode": { "type": "string", "description": "Optional 6-character classroom join code for QR sharing." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "topic", "studentName", "rollNumber", "themeId", "photoStyle", "status", "slideCount", "slides", "createdAt", "updatedAt"]
+    },
+    "ClassroomShare": {
+      "title": "ClassroomShare",
+      "description": "Scannable QR & Join-Code shared slide snapshot accessible to signed-in classmates/teachers.",
+      "type": "object",
+      "properties": {
+        "joinCode": { "type": "string" },
+        "deckId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "topic": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "course": { "type": "string" },
+        "institution": { "type": "string" },
+        "themeId": { "type": "string" },
+        "photoStyle": { "type": "string" },
+        "status": { "type": "string" },
+        "slideCount": { "type": "integer" },
+        "slides": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["joinCode", "deckId", "ownerUid", "topic", "studentName", "rollNumber", "themeId", "photoStyle", "status", "slideCount", "slides", "active", "createdAt", "updatedAt"]
+    },
+    "BroadcastAnnouncement": {
+      "title": "BroadcastAnnouncement",
+      "description": "Owner-triggered announcement synced across devices and push-notified via FCM topic.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "audience": { "type": "string", "enum": ["ALL_STUDENTS", "ADMINS_ONLY"] },
+        "priority": { "type": "string", "enum": ["NORMAL", "URGENT"] },
+        "joinCode": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "audience", "priority", "senderUid", "createdAt"]
+    },
+    "FcmDeviceRegistration": {
+      "title": "FcmDeviceRegistration",
+      "description": "Device FCM push registration record keyed by signed-in user UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fcmToken": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "topicSubscribed": { "type": "boolean" },
+        "platform": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fcmToken", "topicSubscribed", "platform", "updatedAt"]
+    },
+    "PresenterProfile": {
+      "title": "PresenterProfile",
+      "description": "Saved presenter defaults (Name, Roll Number, Course, Institution) for quick PPT generation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "course": { "type": "string" },
+        "institution": { "type": "string" },
+        "preferredThemeId": { "type": "string" },
+        "idCardNumber": { "type": "string", "description": "Official AYZENIX digital identity card number." },
+        "ssoProvider": { "type": "string", "enum": ["GOOGLE", "AURIX_SSO"] },
+        "aurixSsoId": { "type": "string", "description": "Optional bound AURIX SSO handle or ID." },
+        "aurixWorkspace": { "type": "string", "description": "Optional AURIX SSO workspace or organization." },
+        "aurixAccountsBackup": { "type": "string", "description": "Cloud-synced backup of user's saved AURIX SSO account cards for uninstall/reinstall recovery." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "rollNumber", "preferredThemeId", "createdAt", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Global institutional defaults and AI generation settings managed from the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "description": "White-label custom app brand name." },
+        "brandTagline": { "type": "string", "description": "White-label tagline/slogan." },
+        "customApiKey": { "type": "string", "description": "Optional client BYOK Gemini API key." },
+        "customSupportPhone": { "type": "string", "description": "Client support WhatsApp digits." },
+        "institutionName": { "type": "string" },
+        "defaultDepartment": { "type": "string" },
+        "defaultThemeId": { "type": "string" },
+        "defaultSlideCount": { "type": "integer" },
+        "photoRealismStyle": { "type": "string" },
+        "footerWatermark": { "type": "string" },
+        "publicTemplatesEnabled": { "type": "boolean" },
+        "supportInstagramUrl": { "type": "string", "description": "Owner-managed official Instagram support URL or handle." },
+        "supportWhatsAppUrl": { "type": "string", "description": "Owner-managed official WhatsApp support link or phone number." },
+        "supportFacebookUrl": { "type": "string", "description": "Owner-managed official Facebook support page URL." },
+        "latestVersionCode": { "type": "integer", "description": "Owner-published latest Android versionCode for wireless update notices." },
+        "latestVersionName": { "type": "string", "description": "Owner-published latest versionName (e.g. 5.2.0)." },
+        "updateApkUrl": { "type": "string", "description": "HTTPS download or release link opened externally in browser." },
+        "updateChangelog": { "type": "string", "description": "Release notes displayed in the in-app update dialog." },
+        "forceUpdate": { "type": "boolean", "description": "Whether the in-app update notice hides the Later dismiss button." },
+        "aurixSsoEnabled": { "type": "boolean", "description": "Enables AURIX Single Sign-On login button above Google on AuthScreen." },
+        "aurixSsoDomain": { "type": "string", "description": "Default AURIX identity domain (e.g. aurix.id)." },
+        "aurixSsoPortalUrl": { "type": "string", "description": "Optional HTTPS URL for external AURIX Web SSO portal callback." },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionName", "defaultThemeId", "defaultSlideCount", "photoRealismStyle", "publicTemplatesEnabled", "updatedBy", "updatedAt"]
+    },
+    "CuratedTemplate": {
+      "title": "CuratedTemplate",
+      "description": "Admin-curated presentation topic template.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "suggestedSlideCount": { "type": "integer" },
+        "recommendedThemeId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "suggestedSlideCount", "recommendedThemeId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized staff record (Half-Admin 50%, Sub-Admin 25%, Moderator 12%, Editor 12%) keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["HALF_ADMIN", "SUB_ADMIN", "MODERATOR", "EDITOR"] },
+        "idCardNumber": { "type": "string", "description": "Assigned official AYZENIX staff ID card number." },
+        "grantedBy": { "type": "string" },
+        "inviteId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Owner or Half-Admin issued email invitation for appointing a staff role.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["HALF_ADMIN", "SUB_ADMIN", "MODERATOR", "EDITOR"] },
+        "idCardNumber": { "type": "string", "description": "Pre-assigned official AYZENIX ID card number transferred upon activation." },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "grantedBy", "createdAt"]
+    },
+    "PresentationDraft": {
+      "title": "PresentationDraft",
+      "description": "Periodically auto-saved presentation form and active generation progress backup keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the draft owner." },
+        "topic": { "type": "string", "description": "Current presentation topic draft." },
+        "studentName": { "type": "string", "description": "Presenter name draft." },
+        "rollNumber": { "type": "string", "description": "Roll number draft." },
+        "course": { "type": "string", "description": "Course or subject draft." },
+        "institution": { "type": "string", "description": "Institution name draft." },
+        "themeId": {
+          "type": "string",
+          "enum": ["AYZENIX_CYBER", "OBSIDIAN_GOLD", "EXECUTIVE_NAVY", "ROYAL_INDIGO", "EMERALD_EDITORIAL", "CRIMSON_ACADEMIC", "OXFORD_SCHOLAR", "NORDIC_MINIMAL", "HYPERNOVA_PLASMA", "SOLARIS_TITANIUM", "APEX_QUANTUM_V10", "NEBULA_OMNI_V10", "TITANIUM_V15", "QUANTUM_PULSE_V15", "QUANTUM_INFINITY_V20", "NEBULA_PULSE_V20", "AETHER_SINGULARITY_V25", "SOLAR_AURORA_V25", "HYPERNOVA_V30", "CHROME_NOIR_V30"]
+        },
+        "photoStyle": {
+          "type": "string",
+          "enum": ["DSLR_PHOTOJOURNALISM", "CINEMATIC_STUDIO", "ARCHITECTURAL_NATURAL", "MACRO_DOCUMENTARY"]
+        },
+        "layoutTemplateId": {
+          "type": "string",
+          "enum": ["AUTO_BALANCED", "SPLIT_STORYTELLING", "DATA_METRICS_FOCUS", "HERO_VISUAL_SPOTLIGHT", "COMPARISON_MATRIX"]
+        },
+        "slideCount": { "type": "integer", "description": "Target number of slides (4..10)." },
+        "activeDraftDeckId": { "type": "string", "description": "Optional in-progress PresentationDeck document ID backed up with status DRAFT." },
+        "generationStage": { "type": "string", "description": "Current generation phase/stage indicator for crash recovery." },
+        "completedSlides": { "type": "integer", "description": "Number of slides/photos backed up so far." },
+        "totalSlides": { "type": "integer", "description": "Total slides targeted for generation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when draft was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when draft was last auto-saved." }
+      },
+      "required": ["userId", "topic", "studentName", "rollNumber", "themeId", "photoStyle", "slideCount", "createdAt", "updatedAt"]
+    },
+    "PresentationSession": {
+      "title": "PresentationSession",
+      "description": "Saved metadata of the user's current presentation and active slide index so they can resume editing later from the home screen.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the session owner." },
+        "deckId": { "type": "string", "description": "Firestore document ID of the presentation being edited." },
+        "topic": { "type": "string", "description": "Presentation topic title." },
+        "studentName": { "type": "string", "description": "Presenter name." },
+        "rollNumber": { "type": "string", "description": "Presenter roll number." },
+        "course": { "type": "string", "description": "Course or class." },
+        "institution": { "type": "string", "description": "Institution or school." },
+        "themeId": {
+          "type": "string",
+          "enum": ["AYZENIX_CYBER", "OBSIDIAN_GOLD", "EXECUTIVE_NAVY", "ROYAL_INDIGO", "EMERALD_EDITORIAL", "CRIMSON_ACADEMIC", "OXFORD_SCHOLAR", "NORDIC_MINIMAL", "HYPERNOVA_PLASMA", "SOLARIS_TITANIUM", "APEX_QUANTUM_V10", "NEBULA_OMNI_V10", "TITANIUM_V15", "QUANTUM_PULSE_V15", "QUANTUM_INFINITY_V20", "NEBULA_PULSE_V20", "AETHER_SINGULARITY_V25", "SOLAR_AURORA_V25", "HYPERNOVA_V30", "CHROME_NOIR_V30"]
+        },
+        "photoStyle": {
+          "type": "string",
+          "enum": ["DSLR_PHOTOJOURNALISM", "CINEMATIC_STUDIO", "ARCHITECTURAL_NATURAL", "MACRO_DOCUMENTARY"]
+        },
+        "slideCount": { "type": "integer", "description": "Total number of slides in the presentation (1..12)." },
+        "lastSlideIndex": { "type": "integer", "description": "Zero-based index of the slide last edited or inspected." },
+        "editingNote": { "type": "string", "description": "Short summary of the last edit or saved checkpoint." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when session metadata was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when session metadata was last saved." }
+      },
+      "required": ["userId", "deckId", "topic", "studentName", "rollNumber", "themeId", "photoStyle", "slideCount", "lastSlideIndex", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Live online classroom & in-app teaching studio for PPT Creation, Cybersecurity, and Coding.",
+      "type": "object",
+      "properties": {
+        "instructorUid": { "type": "string" },
+        "instructorName": { "type": "string" },
+        "title": { "type": "string" },
+        "track": { "type": "string", "enum": ["PPT_MASTERY", "CYBERSECURITY", "CODING", "ALL_IN_ONE"] },
+        "liveStatus": { "type": "string", "enum": ["LIVE", "SCHEDULED", "ARCHIVED"] },
+        "blackboardNotes": { "type": "string" },
+        "codeSnippet": { "type": "string" },
+        "meetingLink": { "type": "string" },
+        "pptTopicHint": { "type": "string" },
+        "inAppRoomEnabled": { "type": "boolean" },
+        "cameraLive": { "type": "boolean" },
+        "micLive": { "type": "boolean" },
+        "liveStageMode": { "type": "string", "enum": ["STAGE", "WHITEBOARD", "SLIDES", "CODE"] },
+        "liveTranscriptLine": { "type": "string" },
+        "whiteboardJson": { "type": "string" },
+        "liveSlidePayloadJson": { "type": "string" },
+        "recapDeckId": { "type": "string", "description": "Generated AI post-class PresentationDeck ID linked beside the class." },
+        "recapJoinCode": { "type": "string", "description": "6-char ClassroomShare join code so students can open the AI class PPT right beside the session." },
+        "recapDeckTitle": { "type": "string", "description": "Title of the linked post-class AI PPT." },
+        "recapSlideCount": { "type": "integer", "description": "Slide count of the linked AI Class PPT." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["instructorUid", "instructorName", "title", "track", "liveStatus", "createdAt", "updatedAt"]
+    },
+    "StudyParticipant": {
+      "title": "StudyParticipant",
+      "description": "Live attendance, role, camera/mic indicators, and hand-raise state for an in-app live classroom.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "roleLabel": { "type": "string", "enum": ["HOST", "STUDENT"] },
+        "handRaised": { "type": "boolean" },
+        "micActive": { "type": "boolean" },
+        "cameraActive": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "displayName", "roleLabel", "handRaised", "micActive", "cameraActive", "joinedAt", "lastSeenAt"]
+    },
+    "StudyDoubt": {
+      "title": "StudyDoubt",
+      "description": "Real-time student question & instructor reply within a StudySession.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "sessionInstructorUid": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "question": { "type": "string" },
+        "instructorReply": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "sessionInstructorUid", "studentUid", "studentName", "question", "resolved", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User feedback, star rating, and technical support ticket with live Admin/Owner replies.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the submitting user." },
+        "userName": { "type": "string", "description": "Display name of the submitting user." },
+        "userEmail": { "type": "string", "description": "Optional verified email for follow-up." },
+        "category": { "type": "string", "enum": ["BUG_REPORT", "FEATURE_REQUEST", "EXPORT_HELP", "STUDY_SUPPORT", "GENERAL_FEEDBACK"] },
+        "priority": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH"] },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "rating": { "type": "integer", "description": "User satisfaction rating from 1 to 5 stars." },
+        "subject": { "type": "string", "description": "Short summary of feedback or issue." },
+        "message": { "type": "string", "description": "Detailed feedback or support inquiry." },
+        "deviceSummary": { "type": "string", "description": "Optional Android device/app version context." },
+        "adminReply": { "type": "string", "description": "Official response from Owner or Support Moderator." },
+        "repliedBy": { "type": "string", "description": "Name of Owner or Admin who replied." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "category", "priority", "status", "rating", "subject", "message", "createdAt", "updatedAt"]
+    },
+    "UserActivityLog": {
+      "title": "UserActivityLog",
+      "description": "Transparent in-app user telemetry & anomaly log monitored by the AI Admin Sentinel.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the actor." },
+        "userName": { "type": "string", "description": "Display name of the actor." },
+        "userEmail": { "type": "string", "description": "Optional verified email." },
+        "category": { "type": "string", "enum": ["SESSION", "DECK_CREATE", "DECK_ERROR", "AI_STUDIO", "EXPORT", "CLASSROOM", "SUPPORT", "AUTO_FIX", "BURST_ALERT", "ADMIN_ACTION"] },
+        "severity": { "type": "string", "enum": ["INFO", "WATCH", "WARNING", "CRITICAL"] },
+        "actionTitle": { "type": "string", "description": "Short event label." },
+        "detail": { "type": "string", "description": "Structured event or diagnostic context." },
+        "targetId": { "type": "string", "description": "Optional related deck/ticket/session ID." },
+        "reviewedByAdmin": { "type": "boolean", "description": "Whether moderation staff marked this alert reviewed." },
+        "adminResolutionNote": { "type": "string", "description": "Optional note recorded by AI Admin or staff." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "category", "severity", "actionTitle", "reviewedByAdmin", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/presentations/{deckId}": {
+      "schema": { "$ref": "#/entities/PresentationDeck" },
+      "description": "Generated presentations owned by users and moderated by admins."
+    },
+    "/presentation_drafts/{userId}": {
+      "schema": { "$ref": "#/entities/PresentationDraft" },
+      "description": "Per-user auto-saved presentation form and generation checkpoint backup keyed by Auth UID."
+    },
+    "/presentation_sessions/{userId}": {
+      "schema": { "$ref": "#/entities/PresentationSession" },
+      "description": "Per-user saved active presentation metadata for resuming slide editing from the home screen."
+    },
+    "/study_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Live online study & teaching sessions for PPT creation, Cybersecurity, and Coding."
+    },
+    "/study_sessions/{sessionId}/doubts/{doubtId}": {
+      "schema": { "$ref": "#/entities/StudyDoubt" },
+      "description": "Live student doubts and instructor replies inside an online study class."
+    },
+    "/study_sessions/{sessionId}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/StudyParticipant" },
+      "description": "Real-time online participant presence and hand-raise state inside an in-app live classroom."
+    },
+    "/classroom_shares/{joinCode}": {
+      "schema": { "$ref": "#/entities/ClassroomShare" },
+      "description": "QR and 6-character classroom join code deck shares."
+    },
+    "/broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/BroadcastAnnouncement" },
+      "description": "Owner-triggered announcements pushed to students and admins."
+    },
+    "/fcm_devices/{userId}": {
+      "schema": { "$ref": "#/entities/FcmDeviceRegistration" },
+      "description": "Registered FCM device tokens keyed by Auth UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PresenterProfile" },
+      "description": "User presenter profile defaults keyed by Auth UID."
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Global Owner-only App Defaults (document 'global')."
+    },
+    "/curated_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/CuratedTemplate" },
+      "description": "Curated topic templates managed by Owner and Half-Control Admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Half-Control Admin role registry keyed by Auth UID."
+    },
+    "/admin_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Owner-created Admin invitations keyed by invite ID."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User feedback, ratings, and support tickets managed by Owner and Moderation staff."
+    },
+    "/user_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UserActivityLog" },
+      "description": "In-app user activity and diagnostic logs monitored by the AI Admin Sentinel."
+    }
+  }
+}

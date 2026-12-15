@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="exported_ppts" path="exports/" />
+    <files-path name="slide_images" path="slide_images/" />
+    <files-path name="portal_web" path="portal/" />
+</paths>

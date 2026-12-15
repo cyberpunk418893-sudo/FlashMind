@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">FlashMind</string>
+    <string name="app_tagline">Beyond Limits. Built in a Flash.</string>
+    <string name="login_with_aurix">Login with AURIX</string>
+    <string name="aurix_sso_badge">SSO</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_create">Create PPT</string>
+    <string name="nav_decks">My Decks</string>
+    <string name="nav_admin">Admin Panel</string>
+    <string name="export_pptx">Export PPTX</string>
+    <string name="present_slides">Present</string>
+    <string name="voice_to_slide_title">Voice-to-Slide Instant Builder</string>
+    <string name="qr_share_title">Classroom QR &amp; Join Code</string>
+    <string name="join_class_code">Join Class Code</string>
+    <string name="teleprompter_label">Teleprompter &amp; Timer</string>
+    <string name="institution_crest_title">Institution Crest Badge</string>
+    <string name="broadcasts_title">Student Push Broadcasts</string>
+    <string name="developer_name_title">Developer Ayush</string>
+    <string name="developer_class_badge">Class 9th</string>
+    <string name="developer_short_tagline">Young Innovator • Android &amp; AI Architect of FlashMind. Tap to read story.</string>
+    <string name="developer_quote">"Age is never a limit to building the future — from a Class 9th desk to crafting an AI studio that helps students shine."</string>
+    <string name="developer_full_bio">Hi! I\'m Ayush, a Class 9th student, passionate Android developer, and young AI innovator. I created FlashMind — Beyond Limits. Built in a Flash. — to empower students, teachers, and creators to turn simple ideas into cinema-grade presentations, AI mind maps, voice-to-voice answers, live classes, apps, and smart visuals with a completely reimagined workspace. Always dreaming big, learning daily, and building without limits!</string>
+</resources>

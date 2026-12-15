@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ayzenix_void">#FF04060C</color>
+    <color name="ayzenix_obsidian">#FF090E1A</color>
+    <color name="ayzenix_cyan">#FF00D4FF</color>
+    <color name="ayzenix_crimson">#FFFF2E54</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Gmail Web Client",
+  "description": "Full-featured Gmail web client experience with inbox categories, rich compose, thread management, AI summarization and smart replies, and Google Workspace companion panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
