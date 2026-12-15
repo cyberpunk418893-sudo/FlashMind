@@ -98,9 +98,11 @@ fun AyzenixAnimatedLogo(
             val w = this.size.width
             val h = this.size.height
             val minDim = this.size.minDimension
+            if (w <= 2f || h <= 2f || minDim <= 2f) return@Canvas
             val center = Offset(w / 2f, h / 2f)
 
             // 1. Ambient kinetic halo
+            val haloRadius = ((minDim * 0.54f) * effectivePulse).coerceAtLeast(1f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -109,16 +111,19 @@ fun AyzenixAnimatedLogo(
                         Color.Transparent
                     ),
                     center = center,
-                    radius = (minDim * 0.54f) * effectivePulse
+                    radius = haloRadius
                 ),
-                radius = (minDim * 0.54f) * effectivePulse,
+                radius = haloRadius,
                 center = center
             )
 
             // 2. Kinetic outer orbital arc + spark nodes
             val strokeW = (minDim * 0.036f).coerceIn(1.5f, 3.8f)
             val arcMargin = strokeW * 1.45f
-            val arcSize = Size(w - arcMargin * 2f, h - arcMargin * 2f)
+            val arcSize = Size(
+                width = (w - arcMargin * 2f).coerceAtLeast(1f),
+                height = (h - arcMargin * 2f).coerceAtLeast(1f)
+            )
             val arcBrush = Brush.sweepGradient(
                 colors = listOf(
                     primaryAccent.copy(alpha = 0.92f),
@@ -149,7 +154,7 @@ fun AyzenixAnimatedLogo(
             )
 
             // Orbiting dual spark nodes
-            val orbitRadius = (minDim / 2f) - arcMargin
+            val orbitRadius = ((minDim / 2f) - arcMargin).coerceAtLeast(1f)
             val radPrimary = Math.toRadians(effectiveOrbit.toDouble())
             drawCircle(
                 color = primaryAccent,
@@ -171,7 +176,7 @@ fun AyzenixAnimatedLogo(
 
             // 3. Obsidian Indigo Squircle Core matching the FlashMind brand
             val coreRatio = if (showHudBrackets) 0.72f else 0.78f
-            val coreSide = minDim * coreRatio
+            val coreSide = (minDim * coreRatio).coerceAtLeast(2f)
             val coreCorner = coreSide * 0.28f
             val coreTopLeft = Offset((w - coreSide) / 2f, (h - coreSide) / 2f)
 

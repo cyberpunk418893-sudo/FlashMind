@@ -306,8 +306,9 @@ fun AyzenixVoiceOrbDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
+                        if (size.width <= 2f || size.height <= 2f || size.minDimension <= 2f) return@Canvas
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        val baseRadius = (size.minDimension / 2.2f) * pulseAnim * voiceBoost
+                        val baseRadius = ((size.minDimension / 2.2f) * pulseAnim * voiceBoost).coerceAtLeast(2f)
 
                         drawCircle(
                             brush = Brush.radialGradient(

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-slidegen-3b6de4d2-d383-4a3f-bc86-6976f6f3e519</string>
-    <string name="recaptcha_site_key" translatable="false">6LfyqywuAAAAALPVOzG6h--Y2npt1ercf4Y97Zvu</string>
+    <string name="recaptcha_site_key" translatable="false">6LfeYEguAAAAAHJZvRfWqMrrrTGr4x89O2icHUmK</string>
 </resources>

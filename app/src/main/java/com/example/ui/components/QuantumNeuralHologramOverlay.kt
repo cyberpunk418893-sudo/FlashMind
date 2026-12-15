@@ -53,8 +53,9 @@ fun QuantumNeuralHologramOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 2f || h <= 2f || size.minDimension <= 2f) return@Canvas
             val center = Offset(w * 0.5f, h * 0.42f)
-            val radius = minOf(w, h) * 0.36f
+            val radius = (minOf(w, h) * 0.36f).coerceAtLeast(1f)
 
             // Concentric radar grid rings
             val ringColor = mood.accentPrimary.copy(alpha = 0.12f)

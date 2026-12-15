@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -369,7 +370,7 @@ fun AppContent(
     if (user == null && !isInPreviewMode) {
         AuthScreen(
             onAuthSuccess = {
-                // AuthStateListener will update currentUser
+                currentUser = runCatching { firebaseAuth?.currentUser }.getOrNull()
             },
             onEnterPreviewMode = {
                 previewAurixDisplayName = ""
@@ -1410,7 +1411,9 @@ private fun MainWorkspace(
                                 tonalElevation = 0.dp
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

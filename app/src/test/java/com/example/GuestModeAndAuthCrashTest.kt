@@ -1,0 +1,106 @@
+package com.example
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AppDatabase
+import com.example.data.local.PresentationHistoryEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-xhdpi")
+class GuestModeAndAuthCrashTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun `clicking Explore as Guest opens home workspace and navigates all tabs without crashing`() {
+        composeTestRule.mainClock.autoAdvance = false
+        repeat(4) {
+            composeTestRule.mainClock.advanceTimeBy(500L)
+            composeTestRule.waitForIdle()
+        }
+
+        val guestNodes = composeTestRule.onAllNodesWithTag("guest_preview_button").fetchSemanticsNodes()
+        assertTrue("Expected guest_preview_button on AuthScreen", guestNodes.isNotEmpty())
+
+        composeTestRule.onAllNodesWithTag("guest_preview_button")[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        composeTestRule.mainClock.advanceTimeBy(500L)
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(1500L)
+        composeTestRule.waitForIdle()
+
+        val skipNodes = composeTestRule.onAllNodesWithTag("developer_intro_skip_button").fetchSemanticsNodes()
+        if (skipNodes.isNotEmpty()) {
+            composeTestRule.onAllNodesWithTag("developer_intro_skip_button")[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeTestRule.mainClock.advanceTimeBy(500L)
+            composeTestRule.waitForIdle()
+        }
+
+        val navTags = listOf(
+            "nav_linux",
+            "nav_create",
+            "nav_decks",
+            "nav_history",
+            "nav_ai_studio",
+            "nav_admin"
+        )
+        navTags.forEach { tag ->
+            val nodes = composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+            assertTrue("Expected $tag to be present in Guest Mode", nodes.isNotEmpty())
+            composeTestRule.onAllNodesWithTag(tag)[0].performClick()
+            composeTestRule.mainClock.advanceTimeBy(500L)
+            composeTestRule.waitForIdle()
+        }
+
+        val profileBtns = composeTestRule.onAllNodesWithTag("topbar_profile_button").fetchSemanticsNodes()
+        if (profileBtns.isNotEmpty()) {
+            composeTestRule.onAllNodesWithTag("topbar_profile_button")[0].performClick()
+            composeTestRule.mainClock.advanceTimeBy(500L)
+            composeTestRule.waitForIdle()
+
+            val backBtns = composeTestRule.onAllNodesWithTag("profile_back_button").fetchSemanticsNodes()
+            if (backBtns.isNotEmpty()) {
+                composeTestRule.onAllNodesWithTag("profile_back_button")[0].performClick()
+                composeTestRule.mainClock.advanceTimeBy(500L)
+                composeTestRule.waitForIdle()
+            }
+        }
+    }
+
+    @Test
+    fun `room AppDatabase DAO insert observe and delete work at runtime`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dao = AppDatabase.getInstance(context).presentationHistoryDao()
+        val entry = PresentationHistoryEntity(
+            deckId = "test_guest_history_1",
+            userId = "preview_explorer_guest",
+            title = "Quantum Computing Basics",
+            studentName = "Preview Explorer",
+            rollNumber = "PREVIEW-01",
+            themeName = "FlashMind Nova",
+            slideCount = 5,
+            createdAtMillis = 1_700_000_000_000L
+        )
+        dao.upsertHistory(entry)
+        val loaded = dao.observeHistoryByUser("preview_explorer_guest").first()
+        val match = loaded.firstOrNull { it.deckId == entry.deckId && it.title == entry.title }
+        assertTrue("Expected inserted Room history item to be observed", match != null)
+        dao.deleteById(match!!.id)
+    }
+}

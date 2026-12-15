@@ -50,7 +50,7 @@ import java.util.UUID
 
 class SlideCraftRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
 ) {
     constructor(context: Context) : this(
         FirestoreProvider.getDb(context)
@@ -79,19 +79,19 @@ class SlideCraftRepository(
     }
 
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
     fun isCurrentUserOwner(): Boolean {
-        val user = auth.currentUser ?: return false
+        val user = auth?.currentUser ?: return false
         return user.isEmailVerified && user.email?.trim()?.lowercase() == OWNER_EMAIL
     }
 
     fun isCurrentUserBootstrappedAdmin(): Boolean = isCurrentUserOwner()
 
     private suspend fun claimAdminInviteIfEligible(userId: String) {
-        val user = auth.currentUser ?: return
+        val user = auth?.currentUser ?: return
         val email = user.email?.trim()?.lowercase().orEmpty()
         if (!user.isEmailVerified || email.isBlank() || user.uid != userId) return
         try {
@@ -133,7 +133,7 @@ class SlideCraftRepository(
 
     private suspend fun resolveCurrentUserRole(): UserRole {
         if (isCurrentUserOwner()) return UserRole.OWNER
-        val user = auth.currentUser ?: return UserRole.STUDENT
+        val user = auth?.currentUser ?: return UserRole.STUDENT
         if (!user.isEmailVerified) return UserRole.STUDENT
         return try {
             val snap = db.collection(ADMINS).document(user.uid).get().await()
@@ -154,7 +154,7 @@ class SlideCraftRepository(
             emit(UserRole.OWNER)
             return@flow
         }
-        val user = auth.currentUser
+        val user = auth?.currentUser
         if (user == null || !user.isEmailVerified || userId.isBlank() || user.uid != userId) {
             emit(UserRole.STUDENT)
             return@flow
@@ -188,7 +188,7 @@ class SlideCraftRepository(
 
     fun observeCurrentAdminRecord(userId: String): Flow<AdminUserRecord?> = flow {
         if (isCurrentUserOwner()) {
-            val user = auth.currentUser
+            val user = auth?.currentUser
             emit(
                 AdminUserRecord(
                     uid = userId,
@@ -201,7 +201,7 @@ class SlideCraftRepository(
             )
             return@flow
         }
-        val user = auth.currentUser
+        val user = auth?.currentUser
         if (user == null || !user.isEmailVerified || userId.isBlank() || user.uid != userId) {
             emit(null)
             return@flow
@@ -236,7 +236,7 @@ class SlideCraftRepository(
         observeUserRole(userId).map { it.hasAdminAccess }
 
     fun observeAdmins(): Flow<List<AdminUserRecord>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || !resolveCurrentUserRole().canManageTeam) {
             emit(emptyList())
             return@flow
@@ -256,7 +256,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, ADMINS)
                     }
                     emit(emptyList())
@@ -265,7 +265,7 @@ class SlideCraftRepository(
     }
 
     fun observeAdminInvites(): Flow<List<AdminInvite>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || !resolveCurrentUserRole().canManageTeam) {
             emit(emptyList())
             return@flow
@@ -285,7 +285,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, ADMIN_INVITES)
                     }
                     emit(emptyList())
@@ -313,7 +313,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -367,7 +367,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -396,7 +396,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     throw error
@@ -426,7 +426,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     throw error
@@ -452,7 +452,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -591,7 +591,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     emit(null)
@@ -708,7 +708,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     emit(null)
@@ -1108,7 +1108,7 @@ class SlideCraftRepository(
     }
 
     fun observeAllStudentsForAdmin(): Flow<List<PresenterProfile>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         val role = resolveCurrentUserRole()
         if (uid.isNullOrBlank() || !(role.isOwner || role == UserRole.ADMIN)) {
             emit(emptyList())
@@ -1129,7 +1129,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, USERS)
                     }
                     emit(emptyList())
@@ -1603,7 +1603,7 @@ class SlideCraftRepository(
                     "joinCode" to code,
                     "deckId" to deck.id,
                     "ownerUid" to ownerUid,
-                    "ownerName" to (auth.currentUser?.displayName ?: deck.studentName).trim().take(100),
+                    "ownerName" to (auth?.currentUser?.displayName ?: deck.studentName).trim().take(100),
                     "topic" to deck.topic.trim().take(200).ifBlank { "Shared Presentation" },
                     "studentName" to deck.studentName.trim().take(80).ifBlank { "Presenter" },
                     "rollNumber" to deck.rollNumber.trim().take(40).ifBlank { "N/A" },
@@ -1724,7 +1724,7 @@ class SlideCraftRepository(
     }
 
     fun observeAllClassroomSharesForAdmin(): Flow<List<ClassroomShare>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         val role = resolveCurrentUserRole()
         if (uid.isNullOrBlank() || !(role.isOwner || role == UserRole.ADMIN)) {
             emit(emptyList())
@@ -1745,7 +1745,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, CLASSROOM_SHARES)
                     }
                     emit(emptyList())
@@ -1795,7 +1795,7 @@ class SlideCraftRepository(
 
     // --- OWNER PUSH BROADCASTS & FCM DEVICE REGISTRY ---
     fun observeBroadcasts(): Flow<List<BroadcastAnnouncement>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank()) {
             emit(emptyList())
             return@flow
@@ -1817,7 +1817,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, BROADCASTS)
                     }
                     emit(emptyList())
@@ -1852,7 +1852,7 @@ class SlideCraftRepository(
                 "audience" to if (audience == "ADMINS_ONLY") "ADMINS_ONLY" else "ALL_STUDENTS",
                 "priority" to if (priority == "URGENT") "URGENT" else "NORMAL",
                 "senderUid" to uid,
-                "senderName" to (auth.currentUser?.displayName ?: "FlashMind Owner").trim().take(80),
+                "senderName" to (auth?.currentUser?.displayName ?: "FlashMind Owner").trim().take(80),
                 "createdAt" to FieldValue.serverTimestamp()
             )
             val cleanCode = joinCode.trim().uppercase().filter { it.isLetterOrDigit() }.take(12)
@@ -1922,7 +1922,7 @@ class SlideCraftRepository(
     }
 
     fun observeRegisteredDevices(): Flow<List<FcmDeviceRecord>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || !isCurrentUserOwner()) {
             emit(emptyList())
             return@flow
@@ -1942,7 +1942,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, FCM_DEVICES)
                     }
                     emit(emptyList())
@@ -1973,7 +1973,7 @@ class SlideCraftRepository(
     // --- ONLINE STUDY HUB LIVE CLASSROOMS & DOUBTS ---
 
     fun observeStudySessions(): Flow<List<StudySession>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank()) {
             emit(emptyList())
             return@flow
@@ -2003,7 +2003,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, STUDY_SESSIONS)
                     }
                     emit(emptyList())
@@ -2029,7 +2029,7 @@ class SlideCraftRepository(
             require(meetingLink.isBlank() || safeMeetingLink.isNotBlank()) {
                 "Meeting link must be a valid https:// URL."
             }
-            val instructorName = (auth.currentUser?.displayName ?: "Ayush Mentor")
+            val instructorName = (auth?.currentUser?.displayName ?: "Ayush Mentor")
                 .trim()
                 .take(80)
                 .ifBlank { "Mentor" }
@@ -2176,7 +2176,7 @@ class SlideCraftRepository(
     }
 
     fun observeStudyParticipants(sessionId: String): Flow<List<StudyParticipant>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || sessionId.isBlank()) {
             emit(emptyList())
             return@flow
@@ -2200,7 +2200,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     emit(emptyList())
@@ -2218,7 +2218,7 @@ class SlideCraftRepository(
             val uid = requireUserId()
             require(session.id.isNotBlank()) { "Session ID cannot be blank." }
             val isHost = session.instructorUid == uid || isCurrentUserOwner()
-            val displayName = (auth.currentUser?.displayName ?: if (isHost) "Host" else "Student")
+            val displayName = (auth?.currentUser?.displayName ?: if (isHost) "Host" else "Student")
                 .trim()
                 .take(80)
                 .ifBlank { "Member" }
@@ -2357,7 +2357,7 @@ class SlideCraftRepository(
     }
 
     fun observeStudyDoubts(sessionId: String): Flow<List<StudyDoubt>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || sessionId.isBlank()) {
             emit(emptyList())
             return@flow
@@ -2381,7 +2381,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     emit(emptyList())
@@ -2401,7 +2401,7 @@ class SlideCraftRepository(
             }
             val cleanQuestion = question.trim().take(600)
             require(cleanQuestion.isNotBlank()) { "Enter your doubt or question first." }
-            val studentName = (auth.currentUser?.displayName ?: "Student")
+            val studentName = (auth?.currentUser?.displayName ?: "Student")
                 .trim()
                 .take(80)
                 .ifBlank { "Student" }
@@ -2469,7 +2469,7 @@ class SlideCraftRepository(
     // --- FEEDBACK & SUPPORT DESK (/support_tickets/{ticketId}) ---
 
     fun observeMySupportTickets(userId: String): Flow<List<SupportTicket>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || uid != userId) {
             emit(emptyList())
             return@flow
@@ -2490,7 +2490,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, SUPPORT_TICKETS)
                     }
                     emit(emptyList())
@@ -2499,7 +2499,7 @@ class SlideCraftRepository(
     }
 
     fun observeAllSupportTickets(): Flow<List<SupportTicket>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || !resolveCurrentUserRole().canModerateDecks) {
             emit(emptyList())
             return@flow
@@ -2521,7 +2521,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, SUPPORT_TICKETS)
                     }
                     emit(emptyList())
@@ -2545,11 +2545,11 @@ class SlideCraftRepository(
             require(cleanSubject.isNotBlank()) { "Please enter a short subject for your feedback or ticket." }
             require(cleanMessage.isNotBlank()) { "Please enter details before submitting." }
 
-            val userName = (auth.currentUser?.displayName ?: "FlashMind User")
+            val userName = (auth?.currentUser?.displayName ?: "FlashMind User")
                 .trim()
                 .take(80)
                 .ifBlank { "FlashMind User" }
-            val userEmail = (auth.currentUser?.email ?: "").trim().take(120)
+            val userEmail = (auth?.currentUser?.email ?: "").trim().take(120)
             val ticketId = "tkt_${UUID.randomUUID().toString().replace("-", "").take(14)}"
             val docRef = db.collection(SUPPORT_TICKETS).document(ticketId)
             docPath = docRef.path
@@ -2600,7 +2600,7 @@ class SlideCraftRepository(
             val cleanReply = replyText.trim().take(1200)
             require(cleanReply.isNotBlank()) { "Enter a support reply message first." }
 
-            val responderName = (auth.currentUser?.displayName ?: role.shortBadge)
+            val responderName = (auth?.currentUser?.displayName ?: role.shortBadge)
                 .trim()
                 .take(80)
                 .ifBlank { role.shortBadge }
@@ -2640,7 +2640,7 @@ class SlideCraftRepository(
     // --- AI ADMIN SENTINEL: USER ACTIVITY LOGS ---
 
     fun observeAllUserActivityLogsForAdmin(): Flow<List<UserActivityLog>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         val role = resolveCurrentUserRole()
         if (uid.isNullOrBlank() || !role.canModerateDecks) {
             emit(emptyList())
@@ -2663,7 +2663,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, USER_ACTIVITY_LOGS)
                     }
                     emit(emptyList())
@@ -2672,7 +2672,7 @@ class SlideCraftRepository(
     }
 
     fun observeMyActivityLogs(userId: String): Flow<List<UserActivityLog>> = flow {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank() || uid != userId) {
             emit(emptyList())
             return@flow
@@ -2693,7 +2693,7 @@ class SlideCraftRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, USER_ACTIVITY_LOGS)
                     }
                     emit(emptyList())
@@ -2713,8 +2713,8 @@ class SlideCraftRepository(
         return try {
             val uid = requireUserId()
             val cleanTitle = actionTitle.trim().take(120).ifBlank { "User Activity" }
-            val cleanName = userName.trim().ifBlank { auth.currentUser?.displayName.orEmpty() }
-                .ifBlank { auth.currentUser?.email?.substringBefore("@").orEmpty() }
+            val cleanName = userName.trim().ifBlank { auth?.currentUser?.displayName.orEmpty() }
+                .ifBlank { auth?.currentUser?.email?.substringBefore("@").orEmpty() }
                 .ifBlank { "FlashMind User" }
                 .take(80)
             val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
@@ -2731,7 +2731,7 @@ class SlideCraftRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            val cleanEmail = (auth.currentUser?.email ?: "").trim().take(120)
+            val cleanEmail = (auth?.currentUser?.email ?: "").trim().take(120)
             if (cleanEmail.isNotBlank()) payload["userEmail"] = cleanEmail
             val cleanDetail = detail.trim().take(600)
             if (cleanDetail.isNotBlank()) payload["detail"] = cleanDetail

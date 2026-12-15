@@ -554,8 +554,9 @@ fun BluePulseVoicePanel(
                             else -> BluePulseElectric
                         }
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            if (size.width <= 2f || size.height <= 2f || size.minDimension <= 2f) return@Canvas
                             val center = Offset(size.width / 2f, size.height / 2f)
-                            val maxRadius = size.minDimension / 2f
+                            val maxRadius = (size.minDimension / 2f).coerceAtLeast(1f)
                             val baseMin = maxRadius * 0.42f
 
                             val phaseA = wavePhase1
@@ -563,7 +564,7 @@ fun BluePulseVoicePanel(
                             val boost = if (isAnimatingWaves) 1f + micRmsLevel * 0.25f else 0.55f
 
                             listOf(phaseA, phaseB).forEach { p ->
-                                val r = (baseMin + (maxRadius - baseMin) * p) * boost.coerceAtMost(1.06f)
+                                val r = ((baseMin + (maxRadius - baseMin) * p) * boost.coerceAtMost(1.06f)).coerceAtLeast(1f)
                                 val alpha = ((1f - p) * if (isAnimatingWaves) 0.72f else 0.26f).coerceIn(0f, 1f)
                                 drawCircle(
                                     color = activeHue.copy(alpha = alpha),
@@ -573,6 +574,7 @@ fun BluePulseVoicePanel(
                                 )
                             }
 
+                            val coreGlowRadius = (maxRadius * 0.85f).coerceAtLeast(1f)
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
@@ -581,9 +583,9 @@ fun BluePulseVoicePanel(
                                         Color.Transparent
                                     ),
                                     center = center,
-                                    radius = maxRadius * 0.85f
+                                    radius = coreGlowRadius
                                 ),
-                                radius = maxRadius * 0.85f,
+                                radius = coreGlowRadius,
                                 center = center
                             )
                         }
