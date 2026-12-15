@@ -20,4 +20,5 @@
     <string name="developer_short_tagline">Young Innovator • Android &amp; AI Architect of FlashMind. Tap to read story.</string>
     <string name="developer_quote">"Age is never a limit to building the future — from a Class 9th desk to crafting an AI studio that helps students shine."</string>
     <string name="developer_full_bio">Hi! I\'m Ayush, a Class 9th student, passionate Android developer, and young AI innovator. I created FlashMind — Beyond Limits. Built in a Flash. — to empower students, teachers, and creators to turn simple ideas into cinema-grade presentations, AI mind maps, voice-to-voice answers, live classes, apps, and smart visuals with a completely reimagined workspace. Always dreaming big, learning daily, and building without limits!</string>
+    <string name="default_web_client_id" translatable="false">placeholder_client_id_for_ci</string>
 </resources>
