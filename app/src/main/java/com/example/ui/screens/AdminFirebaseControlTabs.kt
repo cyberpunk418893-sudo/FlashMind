@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -45,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -78,8 +80,10 @@ import com.example.model.AdminUserRecord
 import com.example.model.AyzenixIdCardHelper
 import com.example.model.BroadcastAnnouncement
 import com.example.model.ClassroomShare
+import com.example.model.DownloadStats
 import com.example.model.FcmDeviceRecord
 import com.example.model.PresentationDeck
+import com.example.model.WebsiteDownloadEvent
 import com.example.model.PresenterProfile
 import com.example.model.SlideThemeId
 import com.example.model.StudySession
@@ -1654,7 +1658,10 @@ internal fun AdminLiveAndQrTab(
 internal fun AdminRegisteredDevicesTab(
     devices: List<FcmDeviceRecord>,
     currentUserId: String,
-    onDeleteDevice: (String) -> Unit
+    onDeleteDevice: (String) -> Unit,
+    downloadStats: DownloadStats = DownloadStats(),
+    downloadEvents: List<WebsiteDownloadEvent> = emptyList(),
+    onDeleteDownloadEvent: (String) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     var searchQuery by remember { mutableStateOf("") }
@@ -1698,6 +1705,118 @@ internal fun AdminRegisteredDevicesTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF091B2D)),
+                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, tint = NeonCyan)
+                        Text(
+                            text = "LIVE WEBSITE APK DOWNLOADS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonCyan,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StatMiniCard("Web Downloads", downloadStats.totalDownloads.toString(), Modifier.weight(1f))
+                        StatMiniCard("Recent Logs", downloadEvents.size.toString(), Modifier.weight(1f))
+                        StatMiniCard("App Devices", devices.size.toString(), Modifier.weight(1f))
+                    }
+                    if (downloadStats.latestDeviceLabel.isNotBlank()) {
+                        Text(
+                            text = "Latest Download: ${downloadStats.latestDeviceLabel} • ${formatDownloadRelativeTime(downloadStats.lastDownloadAtMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EmeraldAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else {
+                        Text(
+                            text = "Real-time sync active — every APK download from your website appears here instantly.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondaryDark
+                        )
+                    }
+                }
+            }
+        }
+
+        if (downloadEvents.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Recent Website Download Feed (${downloadEvents.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            itemsIndexed(
+                items = downloadEvents.take(15),
+                key = { index, item -> "wbdl_${index}_${item.id}" }
+            ) { _, dl ->
+                Card(
+                    colors = AyzenixDefaults.cardColors(),
+                    border = AyzenixDefaults.subtleBorder(0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = EmeraldAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${dl.deviceLabel} (${dl.platform})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "v${dl.versionName} • ${dl.source} • ${formatDownloadRelativeTime(dl.downloadedAtMs)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondaryDark
+                                )
+                            }
+                        }
+                        if (dl.id.isNotBlank()) {
+                            IconButton(onClick = { onDeleteDownloadEvent(dl.id) }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete download entry",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1829,3 +1948,15 @@ internal fun AdminRegisteredDevicesTab(
         }
     }
 }
+
+private fun formatDownloadRelativeTime(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "Just now"
+    val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60L -> "Just now"
+        diffSec < 3600L -> "${diffSec / 60L}m ago"
+        diffSec < 86400L -> "${diffSec / 3600L}h ago"
+        else -> "${diffSec / 86400L}d ago"
+    }
+}
+

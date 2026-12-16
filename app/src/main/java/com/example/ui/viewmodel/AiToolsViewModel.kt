@@ -61,6 +61,7 @@ import java.util.UUID
 
 import com.example.model.BluePulseCopilotAction
 import com.example.model.BluePulseCopilotResponse
+import com.example.security.ConductDisciplineGuard
 
 private const val TAG = "AiToolsViewModel"
 
@@ -68,6 +69,7 @@ sealed interface AiToolsEvent {
     data class ShowMessage(val message: String) : AiToolsEvent
     data class ShareImageUri(val uri: Uri, val fileName: String) : AiToolsEvent
     data class ExecuteCopilotCommand(val decision: BluePulseCopilotResponse) : AiToolsEvent
+    data class ConductViolationDetected(val offendingText: String, val sourceFeature: String) : AiToolsEvent
 }
 
 @OptIn(PublicPreviewAPI::class)
@@ -280,6 +282,13 @@ class AiToolsViewModel(
             } else {
                 "Summarize this uploaded file clearly in structured key points and highlight important takeaways."
             }
+        }
+
+        if (ConductDisciplineGuard.inspectText(prompt).isViolation) {
+            viewModelScope.launch {
+                _events.emit(AiToolsEvent.ConductViolationDetected(prompt, "Super-Chat AI"))
+            }
+            return
         }
 
         stagedAttachmentPayload = null
@@ -577,6 +586,13 @@ class AiToolsViewModel(
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isBlank()) {
             _imageStudioState.value = ImageStudioUiState.Error("Enter an image prompt or edit instruction.")
+            return
+        }
+        if (ConductDisciplineGuard.inspectText(cleanPrompt).isViolation) {
+            _imageStudioState.value = ImageStudioUiState.Error("Blocked by FlashMind Conduct Guard.")
+            viewModelScope.launch {
+                _events.emit(AiToolsEvent.ConductViolationDetected(cleanPrompt, "Image Studio"))
+            }
             return
         }
         val source = _pickedEditBitmap.value
@@ -906,6 +922,17 @@ class AiToolsViewModel(
             )
             return
         }
+        if (ConductDisciplineGuard.inspectText(cleanQuery).isViolation) {
+            _bluePulseState.value = _bluePulseState.value.copy(
+                stage = BluePulseStage.IDLE,
+                partialSpeechText = "",
+                errorMessage = "Conduct Guard: Abusive language detected."
+            )
+            viewModelScope.launch {
+                _events.emit(AiToolsEvent.ConductViolationDetected(cleanQuery, "Blue Pulse Voice AI"))
+            }
+            return
+        }
 
         val current = _bluePulseState.value
         val userTurn = BluePulseTurn(
@@ -1063,6 +1090,13 @@ class AiToolsViewModel(
         val clean = topicOrNotes.trim()
         if (clean.isBlank()) {
             _mindMapState.value = MindMapUiState.Error("Enter a topic or study notes to build a Mind Map.")
+            return
+        }
+        if (ConductDisciplineGuard.inspectText(clean).isViolation) {
+            _mindMapState.value = MindMapUiState.Error("Blocked by FlashMind Conduct Guard.")
+            viewModelScope.launch {
+                _events.emit(AiToolsEvent.ConductViolationDetected(clean, "AI Mind Map Studio"))
+            }
             return
         }
         viewModelScope.launch {

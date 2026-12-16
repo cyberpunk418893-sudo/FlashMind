@@ -912,9 +912,23 @@ data class AdminSettings(
     val aurixSsoEnabled: Boolean = true,
     val aurixSsoDomain: String = "aurix.id",
     val aurixSsoPortalUrl: String = "",
+    val ownershipSuspendedUntilMs: Long = 0L,
+    val ownershipTransferredAtMs: Long = 0L,
+    val actingOwnerUid: String = "",
+    val actingOwnerEmail: String = "",
+    val actingOwnerName: String = "",
+    val ownershipTransferReason: String = "",
+    val disciplineStrikeCount: Long = 0L,
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    fun isOwnershipTransferActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        ownershipSuspendedUntilMs > nowMs &&
+            (actingOwnerEmail.isNotBlank() || actingOwnerUid.isNotBlank() || ownershipTransferReason.isNotBlank())
+
+    fun remainingOwnershipTransferMs(nowMs: Long = System.currentTimeMillis()): Long =
+        (ownershipSuspendedUntilMs - nowMs).coerceAtLeast(0L)
+
     fun resolvedTheme(): SlideThemeId = SlideThemeId.fromRaw(defaultThemeId)
     fun resolvedPhotoStyle(): PhotoStyle = PhotoStyle.fromRaw(photoRealismStyle)
 
@@ -1683,4 +1697,25 @@ val AYZENIX_SUPPORT_FAQS: List<SupportFaqItem> = listOf(
         categoryTag = "Sharing"
     )
 )
+
+@Keep
+@IgnoreExtraProperties
+data class DownloadStats(
+    @DocumentId val id: String = "app_downloads",
+    val totalDownloads: Long = 0L,
+    val lastDownloadAtMs: Long = 0L,
+    val latestDeviceLabel: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WebsiteDownloadEvent(
+    @DocumentId val id: String = "",
+    val deviceLabel: String = "Android Phone",
+    val platform: String = "Android",
+    val versionName: String = "30.0.0",
+    val source: String = "Website Direct",
+    val downloadedAtMs: Long = 0L
+)
+
 

@@ -37,6 +37,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.PersonAdd
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -82,11 +86,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
@@ -99,10 +105,12 @@ import com.example.model.BroadcastAnnouncement
 import com.example.model.ClassroomShare
 import com.example.model.CuratedTemplate
 import com.example.model.DeckStatus
+import com.example.model.DownloadStats
 import com.example.model.FcmDeviceRecord
 import com.example.model.PhotoStyle
 import com.example.model.PresentationDeck
 import com.example.model.PresenterProfile
+import com.example.model.WebsiteDownloadEvent
 import com.example.model.SlideThemeId
 import com.example.model.StudySession
 import com.example.model.StudySessionStatus
@@ -213,7 +221,12 @@ fun AdminPanelScreen(
     onMarkActivityLogReviewed: (String) -> Unit = {},
     onClearUserAlerts: (String) -> Unit = {},
     onAutoProvisionProfile: (UserWatchSummary) -> Unit = {},
-    onSendSentinelWarning: (String, String) -> Unit = { _, _ -> }
+    onSendSentinelWarning: (String, String) -> Unit = { _, _ -> },
+    ownershipTransferState: com.example.security.OwnershipTransferState = com.example.security.OwnershipTransferState(),
+    conductClockTickMs: Long = System.currentTimeMillis(),
+    downloadStats: DownloadStats = DownloadStats(),
+    downloadEvents: List<WebsiteDownloadEvent> = emptyList(),
+    onDeleteDownloadEvent: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var submissionsSearchQuery by remember { mutableStateOf("") }
@@ -375,6 +388,50 @@ fun AdminPanelScreen(
                 }
             }
 
+            if (ownershipTransferState.isActive && ownershipTransferState.suspendedUntilMs > conductClockTickMs) {
+                val isActing = userEmail.trim().lowercase() == ownershipTransferState.actingOwnerEmail.trim().lowercase() ||
+                    (ownershipTransferState.actingOwnerUid.isNotBlank() && userId == ownershipTransferState.actingOwnerUid)
+                Surface(
+                    color = if (isActing) Color(0xFF0A281A) else NeonCrimson.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, if (isActing) HackerMatrixGreen else NeonCrimson.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (isActing) {
+                                "ACTING FULL OWNER (48H CONDUCT TRANSFER)"
+                            } else {
+                                "SABAK MODE ACTIVE: OWNERSHIP TRANSFERRED FOR 2 DAYS"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isActing) HackerMatrixBright else NeonCrimson,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (isActing) {
+                                "Temporary full Root Ownership granted to you for 48 hours due to Owner Conduct Guard."
+                            } else {
+                                "Temporary Full Owner: ${ownershipTransferState.actingOwnerName} (${ownershipTransferState.actingOwnerEmail})"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Time Remaining: ${ownershipTransferState.formattedCountdown(conductClockTickMs)} • Strikes: ${ownershipTransferState.strikeCount}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFFACC15),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             if (!userRole.hasAdminAccess) {
                 ProfileContent(
                     userId = userId,
@@ -482,7 +539,8 @@ fun AdminPanelScreen(
                             title == "AI Admin" && watchedAlertCount > 0 -> "AI Admin ($watchedAlertCount)"
                             title == "Support" && openSupportCount > 0 -> "Support ($openSupportCount)"
                             title == "Broadcasts" && broadcasts.isNotEmpty() -> "Broadcasts (${broadcasts.size})"
-                            title == "Devices" && registeredDevices.isNotEmpty() -> "Devices (${registeredDevices.size})"
+                            title == "Devices" && (downloadStats.totalDownloads > 0L || registeredDevices.isNotEmpty()) ->
+                                "Downloads & Devices (${downloadStats.totalDownloads}/${registeredDevices.size})"
                             else -> title
                         }
                         Tab(
@@ -586,7 +644,10 @@ fun AdminPanelScreen(
                     "Devices" -> AdminRegisteredDevicesTab(
                         devices = registeredDevices,
                         currentUserId = userId,
-                        onDeleteDevice = onDeleteRegisteredDevice
+                        onDeleteDevice = onDeleteRegisteredDevice,
+                        downloadStats = downloadStats,
+                        downloadEvents = downloadEvents,
+                        onDeleteDownloadEvent = onDeleteDownloadEvent
                     )
                     "Defaults" -> AdminDefaultsTab(
                         adminSettings = adminSettings,
@@ -1906,6 +1967,28 @@ private fun AdminDefaultsTab(
     var aurixSsoPortalUrl by remember { mutableStateOf(adminSettings.aurixSsoPortalUrl) }
     var notifyUsersOnPublish by remember { mutableStateOf(true) }
     var otaValidationError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var githubRepoSlug by remember(adminSettings.updateApkUrl) {
+        val detected = if (adminSettings.updateApkUrl.contains("github.com/")) {
+            adminSettings.updateApkUrl.substringAfter("github.com/").substringBefore("/releases").substringBefore("/archive").trim('/')
+        } else if (adminSettings.updateApkUrl.contains(".github.io/")) {
+            val user = adminSettings.updateApkUrl.substringAfter("://").substringBefore(".github.io")
+            val repo = adminSettings.updateApkUrl.substringAfter(".github.io/").substringBefore("/").substringBefore("?")
+            if (user.isNotBlank() && repo.isNotBlank()) "$user/$repo" else ""
+        } else ""
+        mutableStateOf(detected.ifBlank { "cyberpunk418893/flashmind" })
+    }
+    var privateWebsiteDomain by remember(adminSettings.updateApkUrl) {
+        val detectedSite = if (adminSettings.updateApkUrl.startsWith("https://") &&
+            !adminSettings.updateApkUrl.contains("github.com/") &&
+            !adminSettings.updateApkUrl.contains("drive.google.com/")
+        ) {
+            adminSettings.updateApkUrl.substringBeforeLast("/").trimEnd('/')
+        } else {
+            "https://flashmind.vercel.app"
+        }
+        mutableStateOf(detectedSite)
+    }
     val textFieldColors = AyzenixDefaults.cyberTextFieldColors()
 
     LaunchedEffect(adminSettings) {
@@ -2282,6 +2365,167 @@ private fun AdminDefaultsTab(
                         .fillMaxWidth()
                         .testTag("owner_ota_url_input")
                 )
+
+                // Private Repo & Official Website Auto-Link Box
+                Surface(
+                    color = Color(0xFF071828),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Hub, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Private Repo & Website Direct Sync",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "Keep your GitHub repo 100% PRIVATE! Connect your Private repo to Vercel/Netlify (serves only docs/). Whenever you push, your website APK updates automatically:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondaryDark
+                        )
+                        OutlinedTextField(
+                            value = privateWebsiteDomain,
+                            onValueChange = { privateWebsiteDomain = it.trim() },
+                            label = { Text("Private Website Base URL (Vercel / Custom Domain)") },
+                            placeholder = { Text("e.g. https://flashmind.vercel.app") },
+                            singleLine = true,
+                            colors = textFieldColors,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("owner_private_website_url_input")
+                        )
+                        OutlinedTextField(
+                            value = githubRepoSlug,
+                            onValueChange = { githubRepoSlug = it.trim() },
+                            label = { Text("Private GitHub Repo (username/repo)") },
+                            placeholder = { Text("e.g. cyberpunk418893/flashmind") },
+                            singleLine = true,
+                            colors = textFieldColors,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("owner_github_repo_slug_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    val base = privateWebsiteDomain.trim().trimEnd('/')
+                                    val normalized = if (base.startsWith("https://", ignoreCase = true)) {
+                                        base
+                                    } else if (base.isNotBlank()) {
+                                        "https://${base.removePrefix("http://")}"
+                                    } else ""
+                                    if (normalized.isNotBlank()) {
+                                        updateApkUrl = "$normalized/FlashMind.apk"
+                                        otaValidationError = null
+                                    } else {
+                                        otaValidationError = "Enter your Vercel/Netlify/Custom Website domain first."
+                                    }
+                                },
+                                color = HackerMatrixDeep,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, HackerMatrixGreen.copy(alpha = 0.6f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "🔒 Link Private Site APK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HackerMatrixBright,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    val clean = githubRepoSlug.trim()
+                                        .removePrefix("https://github.com/")
+                                        .removePrefix("http://github.com/")
+                                        .trim('/')
+                                    if (clean.isNotBlank() && clean.contains("/")) {
+                                        updateApkUrl = "https://github.com/$clean/releases/latest/download/FlashMind.apk"
+                                        otaValidationError = null
+                                    } else {
+                                        otaValidationError = "Enter your GitHub repo in 'username/repo' format."
+                                    }
+                                },
+                                color = Color.White.copy(alpha = 0.06f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "⚡ GitHub Release Link",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        val cleanSlug = githubRepoSlug.trim()
+                            .removePrefix("https://github.com/")
+                            .removePrefix("http://github.com/")
+                            .trim('/')
+                        val siteBase = privateWebsiteDomain.trim().trimEnd('/').let {
+                            if (it.startsWith("https://", ignoreCase = true)) it else if (it.isNotBlank()) "https://${it.removePrefix("http://")}" else ""
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (cleanSlug.isNotBlank() && cleanSlug.contains("/")) {
+                                val actionsUrl = "https://github.com/$cleanSlug/actions"
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(actionsUrl)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Open Build Logs", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                }
+                            }
+                            if (siteBase.isNotBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(siteBase)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Open Live Website", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFACC15))
+                                }
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = updateChangelog,

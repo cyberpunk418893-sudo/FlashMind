@@ -1,0 +1,10 @@
+{
+  "appName": "FlashMind",
+  "packageName": "com.ayush.flashmind.sovereign",
+  "versionCode": 30,
+  "versionName": "30.0.0",
+  "apkFile": "FlashMind.apk",
+  "downloadUrl": "FlashMind.apk",
+  "updatedAt": "2026-12-16T05:50:00Z",
+  "status": "production_stable"
+}

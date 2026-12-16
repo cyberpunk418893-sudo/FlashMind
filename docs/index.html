@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FlashMind — Beyond Limits. Built in a Flash. | Official Download</title>
+  <meta name="description" content="Download FlashMind Official Android APK. Create cinema-grade AI presentation slides, voice chat with Blue Pulse AI in Hinglish, live classrooms, mind maps, and Linux tools.">
+  <meta name="theme-color" content="#070c18">
+
+  <!-- OpenGraph / Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FlashMind — Beyond Limits. Built in a Flash.">
+  <meta property="og:description" content="AI Presentation Studio, Blue Pulse Voice Tutor & Creator Suite for Android. Built by Ayush (Class 9th).">
+  <meta property="og:image" content="https://raw.githubusercontent.com/google/material-design-icons/master/png/action/auto_awesome/materialicons/48dp/2x/baseline_auto_awesome_black_48dp.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230F172A'/%3E%3Ccircle cx='54' cy='54' r='42' fill='none' stroke='%2338BDF8' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M54,30 L76,78 L64,78 L58,64 L50,64 L44,78 L32,78 Z' fill='%2338BDF8'/%3E%3Cpath d='M54,42 L62,60 L46,60 Z' fill='%238B5CF6'/%3E%3C/svg%3E">
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-dark: #070B16;
+      --bg-card: rgba(17, 25, 45, 0.72);
+      --bg-card-hover: rgba(26, 38, 68, 0.85);
+      --border-subtle: rgba(56, 189, 248, 0.16);
+      --border-glow: rgba(56, 189, 248, 0.45);
+      --cyan-core: #00F0FF;
+      --cyan-bright: #38BDF8;
+      --purple-accent: #8B5CF6;
+      --gold-accent: #FACC15;
+      --emerald: #10B981;
+      --crimson: #FF2E54;
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      overflow-x: hidden;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* Ambient Animated Aurora Background */
+    .ambient-glow {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(0, 240, 255, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 82% 35%, rgba(139, 92, 246, 0.15) 0%, transparent 50%),
+        radial-gradient(circle at 50% 85%, rgba(0, 212, 255, 0.08) 0%, transparent 40%);
+      filter: blur(50px);
+    }
+
+    .cyber-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-size: 50px 50px;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Navigation */
+    nav {
+      position: sticky;
+      top: 0;
+      backdrop-filter: blur(16px);
+      background: rgba(7, 11, 22, 0.78);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      z-index: 100;
+      transition: all 0.3s ease;
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 76px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #fff;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(139, 92, 246, 0.2));
+      border: 1px solid var(--border-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.28);
+    }
+
+    .brand-text h1 {
+      font-family: var(--font-heading);
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(0, 240, 255, 0.15);
+      color: var(--cyan-core);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      letter-spacing: 0.5px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover {
+      color: #fff;
+    }
+
+    .nav-btn {
+      background: linear-gradient(135deg, var(--cyan-core), var(--cyan-bright));
+      color: #050b18;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(0, 240, 255, 0.3);
+    }
+
+    .nav-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0, 240, 255, 0.45);
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 70px 0 60px;
+      text-align: center;
+    }
+
+    .pill-announcement {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(0, 240, 255, 0.3);
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--cyan-bright);
+      margin-bottom: 24px;
+      backdrop-filter: blur(8px);
+    }
+
+    .pill-announcement .dot {
+      width: 8px;
+      height: 8px;
+      background: var(--cyan-core);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--cyan-core);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .hero-title {
+      font-family: var(--font-heading);
+      font-size: 56px;
+      line-height: 1.12;
+      font-weight: 900;
+      letter-spacing: -1.5px;
+      max-width: 900px;
+      margin: 0 auto 20px;
+      background: linear-gradient(180deg, #FFFFFF 30%, #CBD5E1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-title span {
+      background: linear-gradient(135deg, var(--cyan-core) 0%, #A855F7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-subtitle {
+      font-size: 18px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #00F0FF 0%, #38BDF8 60%, #818CF8 100%);
+      color: #040816;
+      font-weight: 800;
+      font-size: 17px;
+      padding: 16px 36px;
+      border-radius: 14px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 30px rgba(0, 240, 255, 0.4);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 12px 40px rgba(0, 240, 255, 0.55);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      font-weight: 700;
+      font-size: 16px;
+      padding: 16px 28px;
+      border-radius: 14px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      backdrop-filter: blur(10px);
+      transition: all 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      font-size: 13px;
+      color: #94A3B8;
+    }
+
+    .meta-badges span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meta-badges svg {
+      color: var(--emerald);
+    }
+
+    /* Device Mockup Showcase */
+    .showcase {
+      margin-top: 40px;
+      position: relative;
+    }
+
+    .mockup-wrapper {
+      max-width: 860px;
+      margin: 0 auto;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.28);
+      border-radius: 28px;
+      padding: 24px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(0, 240, 255, 0.15);
+      backdrop-filter: blur(20px);
+      position: relative;
+    }
+
+    .mockup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+
+    .window-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .window-dots div {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .window-dots div:nth-child(1) { background: #FF5F56; }
+    .window-dots div:nth-child(2) { background: #FFBD2E; }
+    .window-dots div:nth-child(3) { background: #27C93F; }
+
+    .mockup-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #94A3B8;
+      font-family: monospace;
+    }
+
+    .mockup-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      text-align: left;
+    }
+
+    .feature-chip-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px;
+      transition: all 0.2s ease;
+    }
+
+    .feature-chip-card:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: var(--border-glow);
+      transform: translateY(-2px);
+    }
+
+    .chip-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      font-size: 18px;
+    }
+
+    .chip-1 { background: rgba(0, 240, 255, 0.15); color: var(--cyan-core); }
+    .chip-2 { background: rgba(139, 92, 246, 0.15); color: var(--purple-accent); }
+    .chip-3 { background: rgba(250, 204, 21, 0.15); color: var(--gold-accent); }
+
+    .feature-chip-card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #fff;
+    }
+
+    .feature-chip-card p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Direct Download & QR Section */
+    .download-section {
+      padding: 80px 0;
+      position: relative;
+    }
+
+    .section-title {
+      font-family: var(--font-heading);
+      font-size: 36px;
+      font-weight: 800;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .section-desc {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 16px;
+      max-width: 580px;
+      margin: 0 auto 48px;
+    }
+
+    .download-card-box {
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(8, 14, 28, 0.98));
+      border: 1.5px solid rgba(0, 240, 255, 0.35);
+      border-radius: 28px;
+      padding: 36px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 30px rgba(0, 240, 255, 0.15);
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .download-details h3 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .download-details .tagline {
+      color: var(--cyan-bright);
+      font-weight: 600;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .specs-list {
+      list-style: none;
+      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .specs-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      color: #CBD5E1;
+    }
+
+    .specs-list svg {
+      color: var(--cyan-core);
+      flex-shrink: 0;
+    }
+
+    .qr-container {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .qr-code-img {
+      width: 170px;
+      height: 170px;
+      background: #fff;
+      padding: 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .qr-code-img img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .qr-text {
+      font-size: 12px;
+      color: #94A3B8;
+      max-width: 220px;
+    }
+
+    /* Installation Steps */
+    .steps-section {
+      padding: 60px 0 80px;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px;
+      padding: 24px;
+      position: relative;
+      transition: all 0.25s ease;
+    }
+
+    .step-card:hover {
+      border-color: var(--border-glow);
+      transform: translateY(-4px);
+    }
+
+    .step-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0, 240, 255, 0.15);
+      border: 1px solid var(--cyan-bright);
+      color: var(--cyan-core);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+
+    .step-card h4 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .step-card p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .highlight-tip {
+      color: var(--gold-accent);
+      font-weight: 700;
+    }
+
+    /* Creator Spotlight */
+    .creator-section {
+      padding: 50px 0 80px;
+    }
+
+    .creator-card {
+      background: linear-gradient(135deg, rgba(20, 30, 55, 0.75), rgba(10, 16, 32, 0.85));
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      border-radius: 28px;
+      padding: 36px;
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    .creator-avatar {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--cyan-core), var(--purple-accent));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      font-weight: 900;
+      color: #060b18;
+      flex-shrink: 0;
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.4);
+    }
+
+    .creator-info h3 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .creator-badge {
+      font-size: 11px;
+      background: rgba(250, 204, 21, 0.15);
+      color: var(--gold-accent);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+    }
+
+    .creator-quote {
+      font-size: 15px;
+      color: #E2E8F0;
+      font-style: italic;
+      margin: 10px 0 14px;
+      line-height: 1.6;
+    }
+
+    .creator-bio {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    /* FAQ Section */
+    .faq-section {
+      padding: 40px 0 90px;
+    }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .faq-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 22px;
+    }
+
+    .faq-card h4 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .faq-card p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 40px 0;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+      background: rgba(7, 11, 22, 0.95);
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-bottom: 16px;
+    }
+
+    .footer-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .footer-links a:hover {
+      color: var(--cyan-bright);
+    }
+
+    /* Mobile Responsiveness */
+    @media (max-width: 900px) {
+      .hero-title { font-size: 40px; }
+      .mockup-grid { grid-template-columns: 1fr; }
+      .download-card-box { grid-template-columns: 1fr; }
+      .steps-grid { grid-template-columns: repeat(2, 1fr); }
+      .faq-grid { grid-template-columns: 1fr; }
+      .creator-card { flex-direction: column; text-align: center; }
+    }
+
+    @media (max-width: 600px) {
+      .nav-links { display: none; }
+      .hero-title { font-size: 32px; }
+      .steps-grid { grid-template-columns: 1fr; }
+      .btn-primary, .btn-secondary { width: 100%; justify-content: center; }
+      .cta-group { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient visual background -->
+  <div class="ambient-glow"></div>
+  <div class="cyber-grid"></div>
+
+  <!-- Navigation Bar -->
+  <nav>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <div class="brand-logo">
+          <!-- Vector SVG Crest -->
+          <svg width="24" height="24" viewBox="0 0 108 108" fill="none">
+            <circle cx="54" cy="54" r="42" stroke="#38BDF8" stroke-width="4" stroke-linecap="round"/>
+            <path d="M54,30 L76,78 L64,78 L58,64 L50,64 L44,78 L32,78 Z" fill="#38BDF8"/>
+            <path d="M54,42 L62,60 L46,60 Z" fill="#8B5CF6"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>FlashMind <span class="brand-badge">STUDIO</span></h1>
+        </div>
+      </a>
+
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+        <a href="#install">Install Guide</a>
+        <a href="#creator">Architect</a>
+        <a href="#faq">FAQ</a>
+      </div>
+
+      <a href="#download" class="nav-btn">
+        <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M5 20h14v-2H5v2zM12 2L4.5 9.5l1.42 1.42L11 5.84V16h2V5.84l5.08 5.08 1.42-1.42L12 2z" transform="rotate(180 12 12)"/>
+        </svg>
+        Download APK
+      </a>
+    </div>
+  </nav>
+
+  <!-- Hero Header -->
+  <header class="hero">
+    <div class="container">
+      <div class="pill-announcement">
+        <span class="dot"></span>
+        FLASHMIND SOVEREIGN V30 • PRODUCTION STABLE RELEASE
+      </div>
+
+      <h2 class="hero-title">
+        Ideas to Cinema Decks<br>
+        <span>in a Flash.</span>
+      </h2>
+
+      <p class="hero-subtitle">
+        Beyond Limits. Built in a Flash. Instant AI 16:9 Presentation Decks, Hinglish Blue Pulse Voice Companion, Interactive Live Classrooms, and Linux tools — completely engineered for Android.
+      </p>
+
+      <div class="cta-group">
+        <a href="#download" class="btn-primary" id="hero-download-btn">
+          <svg width="22" height="22" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+          </svg>
+          Download APK v30.0.0
+        </a>
+        <a href="#install" class="btn-secondary">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="10 8 16 12 10 16 10 8"></polygon>
+          </svg>
+          How to Install Guide
+        </a>
+      </div>
+
+      <div class="meta-badges">
+        <span>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          Android 7.0 to 15 Ready
+        </span>
+        <span>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+          Verified 100% Virus-Free
+        </span>
+        <span>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          Direct Overwrite Updates
+        </span>
+        <span>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          Zero Computer Required
+        </span>
+        <span style="color: var(--cyan-core); font-weight: 700;">
+          🔥 <strong class="live-download-count">--</strong>&nbsp;Live Downloads
+        </span>
+      </div>
+
+      <!-- App Highlights Mockup Box -->
+      <div class="showcase">
+        <div class="mockup-wrapper">
+          <div class="mockup-header">
+            <div class="window-dots">
+              <div></div><div></div><div></div>
+            </div>
+            <div class="mockup-title">FLASHMIND ENGINE v30.0.0 — KOTLIN + COMPOSE NATIVE</div>
+            <div style="font-size: 11px; color: var(--emerald); font-weight: 700;">● SYSTEM ONLINE</div>
+          </div>
+
+          <div class="mockup-grid">
+            <div class="feature-chip-card">
+              <div class="chip-icon chip-1">⚡</div>
+              <h3>10-Second Cinema Slides</h3>
+              <p>Type any topic or speak your voice. FlashMind writes structured 16:9 slides with realistic AI visuals & speaker notes.</p>
+            </div>
+
+            <div class="feature-chip-card">
+              <div class="chip-icon chip-2">🎙️</div>
+              <h3>Blue Pulse Voice AI</h3>
+              <p>Real-time conversational voice tutor in fluent Hinglish, Hindi, and English. Clear doubts with auto-spoken voice replies.</p>
+            </div>
+
+            <div class="feature-chip-card">
+              <div class="chip-icon chip-3">📁</div>
+              <h3>PPTX & PDF Direct Export</h3>
+              <p>One-tap download directly compatible with Microsoft PowerPoint, Google Slides, WPS Office, and PDF viewers.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Download Section -->
+  <section class="download-section" id="download">
+    <div class="container">
+      <h2 class="section-title">Get FlashMind for Android</h2>
+      <p class="section-desc">Download the official standalone APK package. Installs in seconds directly on any Android smartphone or tablet.</p>
+
+      <div class="download-card-box">
+        <div class="download-details">
+          <div class="tagline">OFFICIAL DIRECT PACKAGE • <span class="dynamic-build-date" style="color: var(--emerald);">AUTO-SYNCED PRIVATE BUILD</span></div>
+          <h3>FlashMind APK <span class="dynamic-version-name">v30.0.0</span></h3>
+          <p style="color: #94A3B8; font-size: 14px; margin-bottom: 20px;">
+            The complete all-in-one edition with Google Sign-In, Guest Mode, Cloud Sync, and AI Engines pre-configured.
+          </p>
+
+          <ul class="specs-list">
+            <li>
+              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.8 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+              <strong>Package ID:</strong>&nbsp;<code style="background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; color: var(--cyan-bright);">com.ayush.flashmind.sovereign</code>
+            </li>
+            <li>
+              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.8 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+              <strong>Version:</strong>&nbsp;<span class="dynamic-version-code">Build 30 (v30.0.0)</span>
+            </li>
+            <li>
+              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.8 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+              <strong>Live Downloads:</strong>&nbsp;<span class="live-download-count" style="color: var(--cyan-core); font-weight: 800;">0</span>&nbsp;total •&nbsp;<span class="live-last-device" style="color: var(--emerald); font-size: 13px;">Ready for download</span>
+            </li>
+            <li>
+              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.8 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+              <strong>Security:</strong>&nbsp;Verified Official Build • Proprietary Closed-Source
+            </li>
+          </ul>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+            <a href="#" id="direct-apk-btn" class="btn-primary" style="padding: 15px 30px;">
+              <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+              </svg>
+              Direct Download APK (46 MB)
+            </a>
+            <a href="#install" style="font-size: 13px; color: var(--text-secondary); text-decoration: underline;">
+              Installation Help?
+            </a>
+          </div>
+        </div>
+
+        <!-- QR Code for Instant Phone Download -->
+        <div class="qr-container">
+          <div class="qr-code-img">
+            <img id="qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=FlashMind.apk&margin=0" alt="Scan to Download FlashMind APK">
+          </div>
+          <div class="qr-text">
+            <strong>Scan with Phone Camera</strong><br>
+            To download APK directly to your mobile phone
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step by Step Install Guide -->
+  <section class="steps-section" id="install">
+    <div class="container">
+      <h2 class="section-title">How to Install in 4 Simple Steps</h2>
+      <p class="section-desc">Because this is an independent app downloaded from the web, Android will ask you for 1 confirmation:</p>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <h4>Download the APK</h4>
+          <p>Tap the <strong>"Direct Download APK"</strong> button above. Chrome may show <em>"File might be harmful"</em> — tap <strong>Download anyway</strong>.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <h4>Open the File</h4>
+          <p>Once downloaded, tap the notification or open it from your phone's <strong>Downloads</strong> folder in File Manager.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <h4>Bypass Play Protect</h4>
+          <p>If Google Play Protect shows <em>"App scan recommended"</em>, simply tap the text link: <span class="highlight-tip">"Install without scanning"</span>.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">4</div>
+          <h4>Open & Enjoy!</h4>
+          <p>FlashMind will install instantly. Open it, tap <strong>"Continue with Google"</strong> or <strong>"Explore as Guest"</strong> to start creating!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feature Grid -->
+  <section class="steps-section" id="features" style="background: rgba(15, 23, 42, 0.4);">
+    <div class="container">
+      <h2 class="section-title">Built for Students, Educators & Creators</h2>
+      <p class="section-desc">Everything you need to turn raw study notes and ideas into cinema-grade visual presentations.</p>
+
+      <div class="mockup-grid">
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-1">🎨</div>
+          <h3>Cinema Slide Themes</h3>
+          <p>Choose from FlashMind Nova, Quantum Infinity, HyperNova Sovereign, and Neon Obsidian designs built for high-impact presentations.</p>
+        </div>
+
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-2">🎙️</div>
+          <h3>Blue Pulse Voice AI</h3>
+          <p>Bilingual voice conversational partner fluent in Hinglish and Hindi. Ask doubts naturally and hear instant explanations.</p>
+        </div>
+
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-3">🏫</div>
+          <h3>Live Study Classrooms</h3>
+          <p>Host or join study sessions with 6-digit join codes, interactive digital whiteboards, doubt queues, and post-class AI recap slides.</p>
+        </div>
+
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-1">🧠</div>
+          <h3>AI Mind Maps & Charts</h3>
+          <p>Convert any complex concept into visual orbital node mind maps, bar charts, and donut diagrams with one click.</p>
+        </div>
+
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-2">🐧</div>
+          <h3>AndroNix Linux Terminal</h3>
+          <p>Embedded PRoot Linux sandbox with Python 3.12 JIT environment and pentest telemetry tools directly inside the app.</p>
+        </div>
+
+        <div class="feature-chip-card">
+          <div class="chip-icon chip-3">🛡️</div>
+          <h3>Privacy & Student Cloud</h3>
+          <p>Google Credential Manager single-tap login, automatic draft recovery, and local offline database caching.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Creator Story -->
+  <section class="creator-section" id="creator">
+    <div class="container">
+      <div class="creator-card">
+        <div class="creator-avatar">A</div>
+        <div class="creator-info">
+          <h3>
+            Ayush
+            <span class="creator-badge">CLASS 9TH • ANDROID ARCHITECT</span>
+          </h3>
+          <div class="creator-quote">
+            "Age is never a limit to building the future — from a Class 9th desk to crafting an AI studio that helps students shine."
+          </div>
+          <p class="creator-bio">
+            Hi! I'm Ayush, a Class 9th student, passionate Android developer, and young AI innovator. I created FlashMind — Beyond Limits. Built in a Flash. — to empower students, teachers, and creators to turn simple ideas into cinema-grade presentations, AI mind maps, voice answers, live classes, and smart visuals with a completely reimagined workspace. Always dreaming big, learning daily, and building without limits!
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frequently Asked Questions -->
+  <section class="faq-section" id="faq">
+    <div class="container">
+      <h2 class="section-title">Frequently Asked Questions</h2>
+      <p class="section-desc">Got questions about downloading or running FlashMind? We've got answers.</p>
+
+      <div class="faq-grid">
+        <div class="faq-card">
+          <h4>💰 Is FlashMind completely free?</h4>
+          <p>Yes! FlashMind is 100% free for students, teachers, and creators. There are no hidden subscription paywalls or forced credit card prompts.</p>
+        </div>
+
+        <div class="faq-card">
+          <h4>🛡️ Why does Google Play Protect show a scan warning?</h4>
+          <p>Play Protect shows this standard informational prompt on any APK downloaded directly from the web instead of Play Store. FlashMind contains zero malware. Simply tap <strong>"Install without scanning"</strong> to proceed.</p>
+        </div>
+
+        <div class="faq-card">
+          <h4>🔄 Will I lose my presentations when updating?</h4>
+          <p>No! Because each update is built with the exact same developer keystore and incremented version code, Android will install the update directly over your existing app without deleting any saved decks or settings.</p>
+        </div>
+
+        <div class="faq-card">
+          <h4>📶 Can I use FlashMind without Internet?</h4>
+          <p>Yes! All generated decks, exported files, Room local databases, and offline presentation viewers work completely without an active internet connection.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+        <a href="#install">Install Guide</a>
+        <a href="#creator">About Ayush</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <p style="margin-bottom: 8px;">
+        <strong>FlashMind Studio</strong> • Beyond Limits. Built in a Flash. • Android Package: <code style="color: var(--cyan-bright);">com.ayush.flashmind.sovereign</code>
+      </p>
+      <p style="font-size: 12px; color: #64748B;">
+        Crafted with passion in Kotlin & Jetpack Compose. &copy; <span id="year">2026</span> FlashMind Studio. All rights reserved.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Dynamic Script for Smart Download Resolution -->
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Resolve direct website APK URL & sync live Firestore download counter
+    (function setupSmartDownloadAndLiveTelemetry() {
+      var FIRESTORE_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0252248404/databases/ai-studio-android-slidegen-3b6de4d2-d383-4a3f-bc86-6976f6f3e519/documents';
+      var downloadUrl = 'FlashMind.apk';
+      var currentVersionName = '30.0.0';
+      var knownTotalDownloads = 0;
+      var trackedClick = false;
+
+      function detectClientInfo() {
+        var ua = navigator.userAgent || '';
+        var platform = 'Desktop';
+        var label = 'Web Browser';
+        if (/android/i.test(ua)) {
+          platform = 'Android';
+          var modelMatch = ua.match(/Android[^;]*;\s*([^)]+)\)/i);
+          label = modelMatch && modelMatch[1] ? modelMatch[1].split('Build/')[0].trim().slice(0, 48) : 'Android Phone';
+          if (!label) label = 'Android Phone';
+        } else if (/iphone|ipad|ipod/i.test(ua)) {
+          platform = 'iOS';
+          label = /ipad/i.test(ua) ? 'iPad' : 'iPhone';
+        } else if (/windows/i.test(ua)) {
+          platform = 'Windows';
+          label = 'Windows PC';
+        } else if (/macintosh|mac os/i.test(ua)) {
+          platform = 'macOS';
+          label = 'Mac Computer';
+        } else if (/linux/i.test(ua)) {
+          platform = 'Linux';
+          label = 'Linux Desktop';
+        }
+        return { platform: platform, deviceLabel: label };
+      }
+
+      function formatRelativeTime(ms) {
+        if (!ms) return '';
+        var diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 60) return 'Just now';
+        if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+        if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+        return Math.floor(diffSec / 86400) + 'd ago';
+      }
+
+      function renderLiveStats(total, latestDevice, lastMs) {
+        knownTotalDownloads = total;
+        document.querySelectorAll('.live-download-count').forEach(function(el) {
+          el.textContent = total.toLocaleString();
+        });
+        document.querySelectorAll('.live-last-device').forEach(function(el) {
+          if (total > 0 && latestDevice) {
+            var ago = formatRelativeTime(lastMs);
+            el.textContent = 'Last: ' + latestDevice + (ago ? ' (' + ago + ')' : '');
+          } else {
+            el.textContent = 'Live synced counter';
+          }
+        });
+      }
+
+      function fetchLiveDownloadStats() {
+        return fetch(FIRESTORE_BASE + '/public_stats/app_downloads?t=' + Date.now())
+          .then(function(res) {
+            if (!res.ok) return null;
+            return res.json();
+          })
+          .then(function(doc) {
+            if (!doc || !doc.fields) return;
+            var total = parseInt((doc.fields.totalDownloads && doc.fields.totalDownloads.integerValue) || '0', 10);
+            var latestDevice = (doc.fields.latestDeviceLabel && doc.fields.latestDeviceLabel.stringValue) || '';
+            var lastMs = parseInt((doc.fields.lastDownloadAtMs && doc.fields.lastDownloadAtMs.integerValue) || '0', 10);
+            if (!isNaN(total)) {
+              renderLiveStats(total, latestDevice, lastMs);
+            }
+          })
+          .catch(function() {});
+      }
+
+      function recordApkDownload(sourceLabel) {
+        if (trackedClick) return;
+        trackedClick = true;
+        setTimeout(function() { trackedClick = false; }, 2500);
+
+        var info = detectClientInfo();
+        var nowMs = Date.now();
+        var eventId = 'dl_' + nowMs + '_' + Math.random().toString(36).slice(2, 8);
+
+        // 1) Optimistically update website counter immediately
+        renderLiveStats(knownTotalDownloads + 1, info.deviceLabel, nowMs);
+
+        // 2) Create detailed event in download_events for Owner Admin Panel
+        fetch(FIRESTORE_BASE + '/download_events?documentId=' + encodeURIComponent(eventId), {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              deviceLabel: { stringValue: info.deviceLabel },
+              platform: { stringValue: info.platform },
+              versionName: { stringValue: currentVersionName },
+              source: { stringValue: sourceLabel || 'Website Direct' },
+              downloadedAtMs: { integerValue: String(nowMs) }
+            }
+          })
+        }).catch(function() {});
+
+        // 3) Read exact current counter & atomically increment by +1 in public_stats/app_downloads
+        fetch(FIRESTORE_BASE + '/public_stats/app_downloads?t=' + nowMs, { keepalive: true })
+          .then(function(res) { return res.ok ? res.json() : null; })
+          .then(function(doc) {
+            var currentCount = 0;
+            if (doc && doc.fields && doc.fields.totalDownloads && doc.fields.totalDownloads.integerValue) {
+              currentCount = parseInt(doc.fields.totalDownloads.integerValue, 10) || 0;
+            }
+            var nextCount = currentCount + 1;
+            var payload = {
+              fields: {
+                totalDownloads: { integerValue: String(nextCount) },
+                lastDownloadAtMs: { integerValue: String(nowMs) },
+                latestDeviceLabel: { stringValue: info.deviceLabel }
+              }
+            };
+            var url = currentCount === 0
+              ? FIRESTORE_BASE + '/public_stats?documentId=app_downloads'
+              : FIRESTORE_BASE + '/public_stats/app_downloads';
+            var method = currentCount === 0 ? 'POST' : 'PATCH';
+            renderLiveStats(nextCount, info.deviceLabel, nowMs);
+            return fetch(url, {
+              method: method,
+              keepalive: true,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+          })
+          .catch(function() {});
+      }
+
+      function updateUI(targetUrl) {
+        var directBtn = document.getElementById('direct-apk-btn');
+        var heroBtn = document.getElementById('hero-download-btn');
+        var qrImage = document.getElementById('qr-image');
+
+        if (directBtn) {
+          directBtn.href = targetUrl;
+          directBtn.addEventListener('click', function() {
+            recordApkDownload('Website Direct');
+          });
+        }
+        if (heroBtn) {
+          heroBtn.href = targetUrl;
+          heroBtn.addEventListener('click', function() {
+            recordApkDownload('Hero Download CTA');
+          });
+        }
+
+        if (qrImage) {
+          var qrLandingUrl = new URL(window.location.href.split('?')[0].split('#')[0]);
+          qrLandingUrl.searchParams.set('autodl', '1');
+          qrLandingUrl.searchParams.set('ref', 'qr');
+          qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(qrLandingUrl.href) + '&margin=0';
+        }
+
+        // Auto-start & log download when visitor opens via QR scan (?autodl=1)
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('autodl') === '1') {
+          var src = params.get('ref') === 'qr' ? 'QR Scan' : 'Direct Link';
+          recordApkDownload(src);
+          setTimeout(function() {
+            window.location.href = targetUrl;
+          }, 350);
+        }
+      }
+
+      // Live fetch version.json auto-synced on every build
+      fetch('version.json?t=' + Date.now())
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data.downloadUrl) {
+            downloadUrl = data.downloadUrl;
+          }
+          if (data.versionName) {
+            currentVersionName = data.versionName;
+            document.querySelectorAll('.dynamic-version-name').forEach(function(el) {
+              el.textContent = (data.versionName.startsWith('v') ? '' : 'v') + data.versionName;
+            });
+          }
+          if (data.versionCode) {
+            document.querySelectorAll('.dynamic-version-code').forEach(function(el) {
+              el.textContent = 'Build ' + data.versionCode + (data.versionName ? ' (v' + data.versionName + ')' : '');
+            });
+          }
+          if (data.updatedAt) {
+            var dateStr = new Date(data.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            document.querySelectorAll('.dynamic-build-date').forEach(function(el) {
+              el.textContent = 'AUTO-SYNCED: ' + dateStr.toUpperCase();
+            });
+          }
+        })
+        .catch(function(e) {
+          console.log('version.json local fallback:', e);
+        })
+        .finally(function() {
+          updateUI(downloadUrl);
+        });
+
+      fetchLiveDownloadStats();
+      setInterval(fetchLiveDownloadStats, 10000);
+    })();
+  </script>
+
+</body>
+</html>

@@ -10,9 +10,11 @@ import com.example.model.BroadcastAnnouncement
 import com.example.model.ClassroomShare
 import com.example.model.CuratedTemplate
 import com.example.model.DeckStatus
+import com.example.model.DownloadStats
 import com.example.model.FcmDeviceRecord
 import com.example.model.LiveStageMode
 import com.example.model.PresentationDeck
+import com.example.model.WebsiteDownloadEvent
 import com.example.model.PresentationDraft
 import com.example.model.PresenterProfile
 import com.example.model.ResumeSessionMetadata
@@ -29,6 +31,9 @@ import com.example.model.ActivityCategory
 import com.example.model.ActivitySeverity
 import com.example.model.UserActivityLog
 import com.example.model.UserRole
+import com.example.security.ConductDisciplineGuard
+import com.example.security.ConductDisciplineStore
+import com.example.security.OwnershipTransferState
 import com.example.security.SecurityUrlSanitizer
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -40,20 +45,30 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SlideCraftRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
+    private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull(),
+    private val appContext: Context? = null
 ) {
     constructor(context: Context) : this(
-        FirestoreProvider.getDb(context)
+        db = FirestoreProvider.getDb(context),
+        appContext = context.applicationContext
     )
 
     companion object {
@@ -75,6 +90,9 @@ class SlideCraftRepository(
         private const val PARTICIPANTS = "participants"
         private const val SUPPORT_TICKETS = "support_tickets"
         private const val USER_ACTIVITY_LOGS = "user_activity_logs"
+        private const val PUBLIC_STATS = "public_stats"
+        private const val APP_DOWNLOADS_DOC = "app_downloads"
+        private const val DOWNLOAD_EVENTS = "download_events"
         private const val GLOBAL_SETTINGS_DOC = "global"
     }
 
@@ -83,9 +101,41 @@ class SlideCraftRepository(
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
-    fun isCurrentUserOwner(): Boolean {
+    private val _ownershipTransferState = MutableStateFlow(
+        appContext?.let { ConductDisciplineStore.getActiveTransferState(it) } ?: OwnershipTransferState()
+    )
+    val ownershipTransferState: StateFlow<OwnershipTransferState> = _ownershipTransferState.asStateFlow()
+
+    fun refreshLocalTransferState(nowMs: Long = System.currentTimeMillis()): OwnershipTransferState {
+        val local = appContext?.let { ConductDisciplineStore.getActiveTransferState(it, nowMs) }
+            ?: _ownershipTransferState.value.let { current ->
+                if (current.isActive && current.suspendedUntilMs > nowMs) current else OwnershipTransferState(strikeCount = current.strikeCount)
+            }
+        _ownershipTransferState.value = local
+        return local
+    }
+
+    fun isOriginalOwnerAccount(): Boolean {
         val user = auth?.currentUser ?: return false
         return user.isEmailVerified && user.email?.trim()?.lowercase() == OWNER_EMAIL
+    }
+
+    fun isCurrentUserActingOwner(state: OwnershipTransferState = refreshLocalTransferState()): Boolean {
+        if (!state.isActive || state.suspendedUntilMs <= System.currentTimeMillis()) return false
+        val user = auth?.currentUser ?: return false
+        if (!user.isEmailVerified) return false
+        val email = user.email?.trim()?.lowercase().orEmpty()
+        val matchesUid = state.actingOwnerUid.isNotBlank() && user.uid == state.actingOwnerUid
+        val matchesEmail = state.actingOwnerEmail.isNotBlank() && email == state.actingOwnerEmail.trim().lowercase()
+        return matchesUid || matchesEmail
+    }
+
+    fun isCurrentUserOwner(): Boolean {
+        val transfer = refreshLocalTransferState()
+        if (transfer.isActive && transfer.suspendedUntilMs > System.currentTimeMillis()) {
+            return isCurrentUserActingOwner(transfer)
+        }
+        return isOriginalOwnerAccount()
     }
 
     fun isCurrentUserBootstrappedAdmin(): Boolean = isCurrentUserOwner()
@@ -133,6 +183,10 @@ class SlideCraftRepository(
 
     private suspend fun resolveCurrentUserRole(): UserRole {
         if (isCurrentUserOwner()) return UserRole.OWNER
+        val transfer = refreshLocalTransferState()
+        if (transfer.isActive && isOriginalOwnerAccount()) {
+            return UserRole.STUDENT
+        }
         val user = auth?.currentUser ?: return UserRole.STUDENT
         if (!user.isEmailVerified) return UserRole.STUDENT
         return try {
@@ -149,87 +203,113 @@ class SlideCraftRepository(
         }
     }
 
-    fun observeUserRole(userId: String): Flow<UserRole> = flow {
-        if (isCurrentUserOwner()) {
-            emit(UserRole.OWNER)
-            return@flow
-        }
+    fun observeUserRole(userId: String): Flow<UserRole> {
         val user = auth?.currentUser
         if (user == null || !user.isEmailVerified || userId.isBlank() || user.uid != userId) {
-            emit(UserRole.STUDENT)
-            return@flow
+            return flowOf(UserRole.STUDENT)
         }
-        claimAdminInviteIfEligible(userId)
-        val path = "$ADMINS/$userId"
-        emitAll(
-            db.collection(ADMINS).document(userId)
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) {
-                        UserRole.fromFirestoreRole(snap.getString("role"), defaultRole = UserRole.ADMIN)
-                    } else {
-                        UserRole.STUDENT
+        val baseRoleFlow: Flow<UserRole> = flow {
+            if (isOriginalOwnerAccount()) {
+                emit(UserRole.OWNER)
+                return@flow
+            }
+            claimAdminInviteIfEligible(userId)
+            val path = "$ADMINS/$userId"
+            emitAll(
+                db.collection(ADMINS).document(userId)
+                    .snapshots()
+                    .map { snap ->
+                        if (snap.exists()) {
+                            UserRole.fromFirestoreRole(snap.getString("role"), defaultRole = UserRole.ADMIN)
+                        } else {
+                            UserRole.STUDENT
+                        }
                     }
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                        emit(UserRole.STUDENT)
-                    } else {
-                        handleFirestoreError(firestoreError ?: error, OperationType.GET, path)
-                        emit(UserRole.STUDENT)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            emit(UserRole.STUDENT)
+                        } else {
+                            handleFirestoreError(firestoreError ?: error, OperationType.GET, path)
+                            emit(UserRole.STUDENT)
+                        }
                     }
-                }
-        )
+            )
+        }
+        return combine(baseRoleFlow, _ownershipTransferState) { baseRole, transfer ->
+            val now = System.currentTimeMillis()
+            val lockActive = transfer.isActive && transfer.suspendedUntilMs > now
+            when {
+                lockActive && isCurrentUserActingOwner(transfer) -> UserRole.OWNER
+                lockActive && isOriginalOwnerAccount() -> UserRole.STUDENT
+                else -> baseRole
+            }
+        }
     }
 
-    fun observeCurrentAdminRecord(userId: String): Flow<AdminUserRecord?> = flow {
-        if (isCurrentUserOwner()) {
-            val user = auth?.currentUser
-            emit(
-                AdminUserRecord(
-                    uid = userId,
-                    email = OWNER_EMAIL,
-                    displayName = user?.displayName?.ifBlank { "Ayush" } ?: "Ayush",
-                    role = UserRole.OWNER.firestoreRole,
-                    idCardNumber = AyzenixIdCardHelper.OWNER_ID_CARD_NUMBER,
-                    grantedBy = userId
-                )
-            )
-            return@flow
-        }
+    fun observeCurrentAdminRecord(userId: String): Flow<AdminUserRecord?> {
         val user = auth?.currentUser
         if (user == null || !user.isEmailVerified || userId.isBlank() || user.uid != userId) {
-            emit(null)
-            return@flow
+            return flowOf(null)
         }
-        claimAdminInviteIfEligible(userId)
-        val path = "$ADMINS/$userId"
-        emitAll(
-            db.collection(ADMINS).document(userId)
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) {
-                        snap.toObject(
-                            AdminUserRecord::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
-                    } else null
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    if (firestoreError?.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                        handleFirestoreError(firestoreError ?: error, OperationType.GET, path)
+        val baseRecordFlow: Flow<AdminUserRecord?> = flow {
+            if (isOriginalOwnerAccount()) {
+                emit(
+                    AdminUserRecord(
+                        uid = userId,
+                        email = OWNER_EMAIL,
+                        displayName = user.displayName?.ifBlank { "Ayush" } ?: "Ayush",
+                        role = UserRole.OWNER.firestoreRole,
+                        idCardNumber = AyzenixIdCardHelper.OWNER_ID_CARD_NUMBER,
+                        grantedBy = userId
+                    )
+                )
+                return@flow
+            }
+            claimAdminInviteIfEligible(userId)
+            val path = "$ADMINS/$userId"
+            emitAll(
+                db.collection(ADMINS).document(userId)
+                    .snapshots()
+                    .map { snap ->
+                        if (snap.exists()) {
+                            snap.toObject(
+                                AdminUserRecord::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        } else null
                     }
-                    emit(null)
-                }
-        )
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        if (firestoreError?.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            handleFirestoreError(firestoreError ?: error, OperationType.GET, path)
+                        }
+                        emit(null)
+                    }
+            )
+        }
+        return combine(baseRecordFlow, _ownershipTransferState) { baseRecord, transfer ->
+            val now = System.currentTimeMillis()
+            val lockActive = transfer.isActive && transfer.suspendedUntilMs > now
+            when {
+                lockActive && isOriginalOwnerAccount() -> null
+                lockActive && isCurrentUserActingOwner(transfer) -> AdminUserRecord(
+                    uid = userId,
+                    email = user.email.orEmpty(),
+                    displayName = user.displayName?.ifBlank { "Acting Owner" } ?: "Acting Owner",
+                    role = UserRole.OWNER.firestoreRole,
+                    idCardNumber = AyzenixIdCardHelper.OWNER_ID_CARD_NUMBER,
+                    grantedBy = "SABAK-48H-TRANSFER"
+                )
+                else -> baseRecord
+            }
+        }
     }
 
     fun observeIsAdmin(userId: String): Flow<Boolean> =
@@ -425,13 +505,46 @@ class SlideCraftRepository(
             db.collection(ADMIN_SETTINGS).document(GLOBAL_SETTINGS_DOC)
                 .snapshots()
                 .map { snap ->
-                    if (snap.exists()) {
+                    val loaded = if (snap.exists()) {
                         snap.toObject(
                             AdminSettings::class.java,
                             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                         ) ?: AdminSettings()
                     } else {
                         AdminSettings()
+                    }
+                    val now = System.currentTimeMillis()
+                    appContext?.let { ctx ->
+                        ConductDisciplineStore.syncFromRemoteSettings(
+                            context = ctx,
+                            transferredAtMs = loaded.ownershipTransferredAtMs,
+                            suspendedUntilMs = loaded.ownershipSuspendedUntilMs,
+                            actingOwnerUid = loaded.actingOwnerUid,
+                            actingOwnerEmail = loaded.actingOwnerEmail,
+                            actingOwnerName = loaded.actingOwnerName,
+                            reason = loaded.ownershipTransferReason,
+                            strikeCount = loaded.disciplineStrikeCount,
+                            nowMs = now
+                        )
+                    }
+                    val localLock = appContext?.let { ConductDisciplineStore.getActiveTransferState(it, now) }
+                    if (localLock != null && localLock.isActive) {
+                        _ownershipTransferState.value = localLock
+                        loaded.copy(
+                            ownershipTransferredAtMs = localLock.transferredAtMs,
+                            ownershipSuspendedUntilMs = localLock.suspendedUntilMs,
+                            actingOwnerUid = localLock.actingOwnerUid,
+                            actingOwnerEmail = localLock.actingOwnerEmail,
+                            actingOwnerName = localLock.actingOwnerName,
+                            ownershipTransferReason = localLock.reason,
+                            disciplineStrikeCount = maxOf(loaded.disciplineStrikeCount, localLock.strikeCount)
+                        )
+                    } else {
+                        _ownershipTransferState.value = OwnershipTransferState(
+                            isActive = false,
+                            strikeCount = maxOf(loaded.disciplineStrikeCount, _ownershipTransferState.value.strikeCount)
+                        )
+                        loaded
                     }
                 }
                 .catch { error ->
@@ -1236,7 +1349,7 @@ class SlideCraftRepository(
         val docPath = "$ADMIN_SETTINGS/$GLOBAL_SETTINGS_DOC"
         return try {
             val uid = requireUserId()
-            require(isCurrentUserOwner()) { "Only the verified Tier-0 Owner can update global settings." }
+            require(isCurrentUserOwner()) { "Only the active Tier-0 Owner can update global settings." }
             val safeInsta = settings.supportInstagramUrl.trim().take(250).let {
                 if (SecurityUrlSanitizer.hasDangerousScheme(it)) "" else it
             }
@@ -1247,7 +1360,21 @@ class SlideCraftRepository(
                 if (SecurityUrlSanitizer.hasDangerousScheme(it)) "" else it
             }
             val docRef = db.collection(ADMIN_SETTINGS).document(GLOBAL_SETTINGS_DOC)
-            val payload = mapOf(
+            val snap = docRef.get().await()
+            val existingRemote = if (snap.exists()) {
+                snap.toObject(AdminSettings::class.java)
+            } else null
+            val currentTransfer = refreshLocalTransferState()
+            val effectiveSuspendedUntil = maxOf(
+                existingRemote?.ownershipSuspendedUntilMs ?: 0L,
+                currentTransfer.suspendedUntilMs
+            )
+            val effectiveTransferredAt = if (effectiveSuspendedUntil > System.currentTimeMillis()) {
+                existingRemote?.ownershipTransferredAtMs?.takeIf { it > 0L } ?: currentTransfer.transferredAtMs
+            } else {
+                existingRemote?.ownershipTransferredAtMs ?: 0L
+            }
+            val payload = mutableMapOf<String, Any>(
                 "brandName" to settings.brandName.trim().take(60).ifBlank { "FlashMind" },
                 "brandTagline" to settings.brandTagline.trim().take(140),
                 "customApiKey" to settings.customApiKey.trim().take(120),
@@ -1270,10 +1397,16 @@ class SlideCraftRepository(
                 "aurixSsoEnabled" to settings.aurixSsoEnabled,
                 "aurixSsoDomain" to settings.aurixSsoDomain.trim().lowercase().ifBlank { "aurix.id" }.take(80),
                 "aurixSsoPortalUrl" to settings.resolvedAurixSsoHttpsUrl(),
+                "ownershipSuspendedUntilMs" to effectiveSuspendedUntil,
+                "ownershipTransferredAtMs" to effectiveTransferredAt,
+                "actingOwnerUid" to (existingRemote?.actingOwnerUid?.ifBlank { currentTransfer.actingOwnerUid } ?: currentTransfer.actingOwnerUid),
+                "actingOwnerEmail" to (existingRemote?.actingOwnerEmail?.ifBlank { currentTransfer.actingOwnerEmail } ?: currentTransfer.actingOwnerEmail),
+                "actingOwnerName" to (existingRemote?.actingOwnerName?.ifBlank { currentTransfer.actingOwnerName } ?: currentTransfer.actingOwnerName),
+                "ownershipTransferReason" to (existingRemote?.ownershipTransferReason?.ifBlank { currentTransfer.reason } ?: currentTransfer.reason),
+                "disciplineStrikeCount" to maxOf(existingRemote?.disciplineStrikeCount ?: 0L, currentTransfer.strikeCount),
                 "updatedBy" to uid,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            val snap = docRef.get().await()
             if (snap.exists()) {
                 docRef.update(payload).await()
             } else {
@@ -1286,6 +1419,134 @@ class SlideCraftRepository(
             handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
+    }
+
+    /**
+     * Triggers an automatic 48-hour (2-day) full ownership transfer away from the Original Owner
+     * whenever abusive language / gali or misconduct is detected ("Sabak Mode").
+     *
+     * Picks any verified admin or registered user (excluding OWNER_EMAIL) at random,
+     * falling back to a locked Community Guardian escrow identity if no other user is registered yet.
+     */
+    suspend fun triggerOwnershipTransferPenalty(
+        reason: String,
+        cachedAdmins: List<AdminUserRecord> = emptyList(),
+        cachedDevices: List<FcmDeviceRecord> = emptyList(),
+        currentSettings: AdminSettings = AdminSettings()
+    ): Result<OwnershipTransferState> {
+        val nowMs = System.currentTimeMillis()
+        val existingLock = refreshLocalTransferState(nowMs)
+        if (existingLock.isActive && existingLock.suspendedUntilMs > nowMs) {
+            return Result.success(existingLock)
+        }
+        val untilMs = nowMs + ConductDisciplineGuard.PENALTY_DURATION_MS
+        val strikes = maxOf(currentSettings.disciplineStrikeCount, existingLock.strikeCount) + 1L
+
+        // Pick a recipient ("kisi ko bhi") from team admins or registered app users
+        val eligibleAdmins = cachedAdmins.filter {
+            it.email.trim().lowercase().let { em -> em.isNotBlank() && em != OWNER_EMAIL }
+        }.ifEmpty {
+            runCatching {
+                db.collection(ADMINS).get().await()
+                    .toObjects(AdminUserRecord::class.java)
+                    .filter { it.email.trim().lowercase().let { em -> em.isNotBlank() && em != OWNER_EMAIL } }
+            }.getOrDefault(emptyList())
+        }
+
+        val chosenAdmin = eligibleAdmins.randomOrNull()
+        val chosenDevice = if (chosenAdmin == null) {
+            cachedDevices.filter {
+                it.email.trim().lowercase().let { em -> em.isNotBlank() && em != OWNER_EMAIL }
+            }.ifEmpty {
+                runCatching {
+                    db.collection(FCM_DEVICES).get().await()
+                        .toObjects(FcmDeviceRecord::class.java)
+                        .filter { it.email.trim().lowercase().let { em -> em.isNotBlank() && em != OWNER_EMAIL } }
+                }.getOrDefault(emptyList())
+            }.randomOrNull()
+        } else null
+
+        val targetUid = chosenAdmin?.uid?.take(128)
+            ?: chosenDevice?.userId?.take(128)
+            ?: "sabak_guardian_escrow"
+        val targetEmail = chosenAdmin?.email?.trim()?.lowercase()?.take(120)
+            ?: chosenDevice?.email?.trim()?.lowercase()?.take(120)
+            ?: "guardian-escrow@flashmind.lock"
+        val targetName = chosenAdmin?.displayName?.ifBlank { targetEmail.substringBefore('@') }?.take(80)
+            ?: chosenDevice?.displayName?.ifBlank { targetEmail.substringBefore('@') }?.take(80)
+            ?: "Random Acting Custodian"
+
+        val cleanReason = reason.trim().take(280).ifBlank {
+            "Abusive language / Conduct violation — 48h full ownership transferred for discipline."
+        }
+
+        val transferState = OwnershipTransferState(
+            isActive = true,
+            transferredAtMs = nowMs,
+            suspendedUntilMs = untilMs,
+            actingOwnerUid = targetUid,
+            actingOwnerEmail = targetEmail,
+            actingOwnerName = targetName,
+            reason = cleanReason,
+            strikeCount = strikes
+        )
+
+        // Immediately persist locally so even offline or instant recomposition enforces the 48h lock
+        appContext?.let { ConductDisciplineStore.saveTransferState(it, transferState) }
+        _ownershipTransferState.value = transferState
+
+        // Persist to Firestore if signed in as the un-suspended Original Owner right now
+        val uid = auth?.currentUser?.uid
+        if (!uid.isNullOrBlank() && isOriginalOwnerAccount()) {
+            runCatching {
+                val docRef = db.collection(ADMIN_SETTINGS).document(GLOBAL_SETTINGS_DOC)
+                val snap = docRef.get().await()
+                val baseSettings = if (snap.exists()) {
+                    snap.toObject(AdminSettings::class.java) ?: currentSettings
+                } else {
+                    currentSettings
+                }
+                val payload = mapOf(
+                    "brandName" to baseSettings.brandName.trim().take(60).ifBlank { "FlashMind" },
+                    "brandTagline" to baseSettings.brandTagline.trim().take(140),
+                    "customApiKey" to baseSettings.customApiKey.trim().take(120),
+                    "customSupportPhone" to baseSettings.customSupportPhone.filter { it.isDigit() }.take(15).ifBlank { "917631452816" },
+                    "institutionName" to baseSettings.institutionName.trim().take(120).ifBlank { "FlashMind Institute" },
+                    "defaultDepartment" to baseSettings.defaultDepartment.trim().take(100),
+                    "defaultThemeId" to baseSettings.resolvedTheme().name,
+                    "defaultSlideCount" to baseSettings.defaultSlideCount.coerceIn(4L, 10L),
+                    "photoRealismStyle" to baseSettings.resolvedPhotoStyle().name,
+                    "footerWatermark" to baseSettings.footerWatermark.trim().take(120),
+                    "publicTemplatesEnabled" to baseSettings.publicTemplatesEnabled,
+                    "supportInstagramUrl" to baseSettings.supportInstagramUrl.trim().take(250),
+                    "supportWhatsAppUrl" to baseSettings.supportWhatsAppUrl.trim().take(250),
+                    "supportFacebookUrl" to baseSettings.supportFacebookUrl.trim().take(250),
+                    "latestVersionCode" to baseSettings.latestVersionCode.coerceIn(0L, 999999L),
+                    "latestVersionName" to baseSettings.latestVersionName.trim().take(32),
+                    "updateApkUrl" to baseSettings.resolvedUpdateHttpsUrl(),
+                    "updateChangelog" to baseSettings.updateChangelog.trim().take(600),
+                    "forceUpdate" to baseSettings.forceUpdate,
+                    "aurixSsoEnabled" to baseSettings.aurixSsoEnabled,
+                    "aurixSsoDomain" to baseSettings.aurixSsoDomain.trim().lowercase().ifBlank { "aurix.id" }.take(80),
+                    "aurixSsoPortalUrl" to baseSettings.resolvedAurixSsoHttpsUrl(),
+                    "ownershipSuspendedUntilMs" to untilMs,
+                    "ownershipTransferredAtMs" to nowMs,
+                    "actingOwnerUid" to targetUid,
+                    "actingOwnerEmail" to targetEmail,
+                    "actingOwnerName" to targetName,
+                    "ownershipTransferReason" to cleanReason,
+                    "disciplineStrikeCount" to strikes,
+                    "updatedBy" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (snap.exists()) {
+                    docRef.update(payload).await()
+                } else {
+                    docRef.set(payload).await()
+                }
+            }
+        }
+        return Result.success(transferState)
     }
 
     suspend fun saveCuratedTemplate(template: CuratedTemplate): Result<String> {
@@ -1899,6 +2160,71 @@ class SlideCraftRepository(
             requireUserId()
             require(isCurrentUserOwner()) { "Only the Owner can delete broadcasts." }
             db.collection(BROADCASTS).document(broadcastId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDownloadStats(): Flow<DownloadStats> = flow {
+        val path = "$PUBLIC_STATS/$APP_DOWNLOADS_DOC"
+        emitAll(
+            db.collection(PUBLIC_STATS).document(APP_DOWNLOADS_DOC)
+                .snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(DownloadStats::class.java) ?: DownloadStats()
+                    } else {
+                        DownloadStats()
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    emit(DownloadStats())
+                }
+        )
+    }
+
+    fun observeDownloadEvents(): Flow<List<WebsiteDownloadEvent>> = flow {
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || !resolveCurrentUserRole().canManageTeam) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = DOWNLOAD_EVENTS
+        emitAll(
+            db.collection(DOWNLOAD_EVENTS)
+                .orderBy("downloadedAtMs", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(WebsiteDownloadEvent::class.java)
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    if (firestoreError?.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                        handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun deleteDownloadEvent(eventId: String): Result<Unit> {
+        val docPath = "$DOWNLOAD_EVENTS/$eventId"
+        return try {
+            requireUserId()
+            require(isCurrentUserOwner()) { "Only the active Owner can delete download logs." }
+            db.collection(DOWNLOAD_EVENTS).document(eventId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

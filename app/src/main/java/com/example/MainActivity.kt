@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -458,6 +459,7 @@ private fun MainWorkspace(
     )
 
     val userRole by viewModel.userRole.collectAsStateWithLifecycle()
+    val ownershipTransferState by viewModel.ownershipTransferState.collectAsStateWithLifecycle()
     val currentAdminRecord by viewModel.currentAdminRecord.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val adminSettings by viewModel.adminSettings.collectAsStateWithLifecycle()
@@ -507,6 +509,17 @@ private fun MainWorkspace(
     var showHackerTerminal by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showQuotaHubPortal by rememberSaveable { mutableStateOf(false) }
+    var activeConductViolationDialog by remember { mutableStateOf<com.example.security.OwnershipTransferState?>(null) }
+    var conductClockTickMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(ownershipTransferState.isActive, ownershipTransferState.suspendedUntilMs) {
+        while (ownershipTransferState.isActive && ownershipTransferState.suspendedUntilMs > System.currentTimeMillis()) {
+            conductClockTickMs = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1_000L)
+        }
+        if (ownershipTransferState.isActive) {
+            viewModel.refreshConductTransferState()
+        }
+    }
     val uiPrefs = remember(context) { context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE) }
     var showDeveloperIntro by rememberSaveable {
         mutableStateOf(!uiPrefs.getBoolean("ayzenix_intro_shown", false))
@@ -684,6 +697,13 @@ private fun MainWorkspace(
                 }
                 is MainEvent.PromptExportChoiceOnCompletion -> {
                     completionExportDeckId = event.deckId
+                }
+                is MainEvent.OwnershipTransferredForConduct -> {
+                    activeConductViolationDialog = event.state
+                    showHackerTerminal = false
+                    snackbarHostState.showSnackbar(
+                        "48h Sabak Lock: Full ownership transferred to ${event.state.actingOwnerName}!"
+                    )
                 }
                 is MainEvent.SharePptx -> {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -1725,6 +1745,12 @@ private fun MainWorkspace(
                                                 BluePulseCopilotAction.ANSWER_ONLY -> {}
                                             }
                                         }
+                                        is AiToolsEvent.ConductViolationDetected -> {
+                                            viewModel.reportConductViolationFromTool(
+                                                offendingText = event.offendingText,
+                                                sourceFeature = event.sourceFeature
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1806,6 +1832,8 @@ private fun MainWorkspace(
                             val allStudentsForAdmin by viewModel.allStudentsForAdmin.collectAsStateWithLifecycle()
                             val allClassroomShares by viewModel.allClassroomSharesForAdmin.collectAsStateWithLifecycle()
                             val registeredDevices by viewModel.registeredDevices.collectAsStateWithLifecycle()
+                            val downloadStats by viewModel.downloadStats.collectAsStateWithLifecycle()
+                            val downloadEvents by viewModel.downloadEvents.collectAsStateWithLifecycle()
                             val adminStudySessions by viewModel.studySessions.collectAsStateWithLifecycle()
                             val adminBroadcasts by viewModel.broadcasts.collectAsStateWithLifecycle()
                             val userWatchSummaries by viewModel.userWatchSummaries.collectAsStateWithLifecycle()
@@ -1911,7 +1939,12 @@ private fun MainWorkspace(
                                 onMarkActivityLogReviewed = { logId -> viewModel.markActivityLogReviewed(logId) },
                                 onClearUserAlerts = viewModel::markAllUserLogsReviewed,
                                 onAutoProvisionProfile = viewModel::autoProvisionMissingCreatorProfile,
-                                onSendSentinelWarning = viewModel::sendSentinelWarningNotice
+                                onSendSentinelWarning = viewModel::sendSentinelWarningNotice,
+                                ownershipTransferState = ownershipTransferState,
+                                conductClockTickMs = conductClockTickMs,
+                                downloadStats = downloadStats,
+                                downloadEvents = downloadEvents,
+                                onDeleteDownloadEvent = viewModel::deleteDownloadEvent
                             )
                         }
                             }
@@ -1920,6 +1953,74 @@ private fun MainWorkspace(
                 }
             }
         }
+    }
+
+    activeConductViolationDialog?.let { lockState ->
+        AlertDialog(
+            onDismissRequest = { activeConductViolationDialog = null },
+            containerColor = AyzenixDefaults.dialogContainerColor(),
+            titleContentColor = NeonCrimson,
+            textContentColor = Color.White,
+            icon = {
+                Icon(
+                    Icons.Rounded.Warning,
+                    contentDescription = "Conduct Penalty",
+                    tint = NeonCrimson
+                )
+            },
+            title = {
+                Text(
+                    "48-Hour Ownership Transferred!",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = lockState.reason.ifBlank {
+                            "Abusive language / gali detected. Full Root Ownership has been transferred for 2 days (48 hours) as a discipline lesson."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White
+                    )
+                    Surface(
+                        color = NeonCrimson.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NeonCrimson.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Acting Full Owner: ${lockState.actingOwnerName} (${lockState.actingOwnerEmail})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFFFACC15),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Time Remaining: ${lockState.formattedCountdown(conductClockTickMs)} • Strikes: ${lockState.strikeCount}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonCyan
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Your account has been demoted to Creator (Student) mode until the 48-hour timer ends.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondaryDark
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { activeConductViolationDialog = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson)
+                ) {
+                    Text("Understood (Locked 48h)")
+                }
+            }
+        )
     }
 }
 

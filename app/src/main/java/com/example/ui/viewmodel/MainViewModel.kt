@@ -25,6 +25,8 @@ import com.example.data.QuotaErrorSanitizer
 import com.example.data.SentinelHeuristicAnalyzer
 import com.example.data.SlideCraftRepository
 import com.example.data.SlideVoiceOverManager
+import com.example.security.ConductDisciplineGuard
+import com.example.security.OwnershipTransferState
 import com.example.security.SecurityUrlSanitizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,8 +43,10 @@ import com.example.model.CuratedTemplate
 import com.example.model.AudioSyncProgress
 import com.example.model.DeckAudioPlaybackState
 import com.example.model.DeckStatus
+import com.example.model.DownloadStats
 import com.example.model.ExportProgressState
 import com.example.model.FcmDeviceRecord
+import com.example.model.WebsiteDownloadEvent
 import com.example.model.AiEngineModel
 import com.example.model.LiveSlideStagePayload
 import com.example.model.LiveStageMode
@@ -143,6 +147,7 @@ sealed interface MainEvent {
     data class RequestSafSave(val sourceFile: File, val suggestedFileName: String, val mimeType: String) : MainEvent
     data class OpenDeckViewer(val deckId: String) : MainEvent
     data class PromptExportChoiceOnCompletion(val deckId: String) : MainEvent
+    data class OwnershipTransferredForConduct(val state: OwnershipTransferState) : MainEvent
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -252,6 +257,8 @@ class MainViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialRole.hasAdminAccess)
 
+    val ownershipTransferState: StateFlow<OwnershipTransferState> = repository.ownershipTransferState
+
     val isOwner: StateFlow<Boolean> = userRole
         .map { it.isOwner }
         .catch { error ->
@@ -326,6 +333,47 @@ class MainViewModel(
     val registeredDeviceCount: StateFlow<Int> = registeredDevices
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0)
+
+    private var lastObservedDownloadCount: Long = -1L
+
+    val downloadStats: StateFlow<DownloadStats> = (
+        if (isGuestPreview) flowOf(DownloadStats()) else repository.observeDownloadStats()
+    )
+        .onEach { stats ->
+            if (lastObservedDownloadCount >= 0L && stats.totalDownloads > lastObservedDownloadCount) {
+                if (userRole.value.canManageTeam) {
+                    val deviceNote = stats.latestDeviceLabel.ifBlank { "New Visitor" }
+                    _events.emit(
+                        MainEvent.ShowMessage("New Website APK Download! Total: ${stats.totalDownloads} ($deviceNote)")
+                    )
+                    if (AyzenixNotificationManager.hasNotificationPermission(appContext)) {
+                        AyzenixNotificationManager.notifyCustomAlert(
+                            context = appContext,
+                            title = "New FlashMind Website Download!",
+                            message = "$deviceNote just downloaded FlashMind APK (Total: ${stats.totalDownloads})"
+                        )
+                    }
+                }
+            }
+            if (stats.totalDownloads >= 0L) {
+                lastObservedDownloadCount = stats.totalDownloads
+            }
+        }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(DownloadStats())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DownloadStats())
+
+    val downloadEvents: StateFlow<List<WebsiteDownloadEvent>> = canManageTeam
+        .flatMapLatest { canManage ->
+            if (isGuestPreview || !canManage) flowOf(emptyList()) else repository.observeDownloadEvents()
+        }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     val adminSettings: StateFlow<AdminSettings> = (
         if (isGuestPreview) flowOf(AdminSettings()) else repository.observeAdminSettings()
@@ -1011,6 +1059,12 @@ class MainViewModel(
         }
 
         viewModelScope.launch {
+            if (enforceConductGuard(topic, studentName, course, institution)) {
+                _generationState.value = GenerationUiState.Error(
+                    "Blocked by FlashMind Conduct Guard: Abusive language is strictly prohibited."
+                )
+                return@launch
+            }
             val totalSteps = slideCount + 2
             val deckId = "deck_${UUID.randomUUID().toString().replace("-", "").take(16)}"
             val skeletonDeck = buildSkeletonPreviewDeck(
@@ -2648,6 +2702,7 @@ class MainViewModel(
         joinCode: String
     ) {
         viewModelScope.launch {
+            if (enforceConductGuard(title, message)) return@launch
             repository.sendOwnerBroadcast(title, message, audience, priority, joinCode).fold(
                 onSuccess = { id ->
                     AyzenixNotificationManager.notifyBroadcastAnnouncement(
@@ -2675,6 +2730,19 @@ class MainViewModel(
                 },
                 onFailure = { err ->
                     _events.emit(MainEvent.ShowMessage(err.localizedMessage ?: "Failed to delete broadcast."))
+                }
+            )
+        }
+    }
+
+    fun deleteDownloadEvent(eventId: String) {
+        viewModelScope.launch {
+            repository.deleteDownloadEvent(eventId).fold(
+                onSuccess = {
+                    _events.emit(MainEvent.ShowMessage("Download log removed."))
+                },
+                onFailure = { err ->
+                    _events.emit(MainEvent.ShowMessage(err.localizedMessage ?: "Failed to remove download log."))
                 }
             )
         }
@@ -3188,6 +3256,7 @@ class MainViewModel(
 
     fun postStudyDoubt(session: StudySession, question: String) {
         viewModelScope.launch {
+            if (enforceConductGuard(question)) return@launch
             repository.postStudyDoubt(session, question).fold(
                 onSuccess = {
                     _events.emit(MainEvent.ShowMessage("Doubt posted to live class Q&A!"))
@@ -3224,6 +3293,7 @@ class MainViewModel(
     ) {
         if (_isSubmittingSupportTicket.value) return
         viewModelScope.launch {
+            if (enforceConductGuard(subject, message)) return@launch
             _isSubmittingSupportTicket.value = true
             val deviceInfo = if (includeDeviceContext) {
                 "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) • ${Build.MODEL}"
@@ -3544,6 +3614,7 @@ class MainViewModel(
 
     fun sendPanelNotification(title: String, message: String) {
         viewModelScope.launch {
+            if (enforceConductGuard(title, message)) return@launch
             if (!AyzenixNotificationManager.hasNotificationPermission(appContext)) {
                 _events.emit(MainEvent.ShowMessage("Please allow notification permission to send alerts to the panel."))
                 return@launch
@@ -3819,6 +3890,7 @@ class MainViewModel(
         val cleanQ = question.trim()
         if (cleanQ.isBlank() || _isAskingAiAdmin.value || !userRole.value.canModerateDecks) return
         viewModelScope.launch {
+            if (enforceConductGuard(cleanQ)) return@launch
             _isAskingAiAdmin.value = true
             try {
                 val snapshot = SentinelHeuristicAnalyzer.buildAiContextSnapshot(
@@ -3943,6 +4015,75 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Checks submitted text for abusive language / gali. If detected and the current account is
+     * the Root Owner, automatically transfers full ownership to another team member/user for
+     * 48 hours (2 days) as a discipline lesson ("Sabak Mode").
+     */
+    suspend fun enforceConductGuard(vararg texts: String): Boolean {
+        val combined = texts.filter { it.isNotBlank() }.joinToString(" ")
+        if (combined.isBlank()) return false
+        val check = ConductDisciplineGuard.inspectText(combined)
+        if (!check.isViolation) return false
+
+        val isOwnerEmailAccount = repository.isOriginalOwnerAccount() ||
+            currentUserEmail.trim().lowercase() == SlideCraftRepository.OWNER_EMAIL
+        if (isOwnerEmailAccount) {
+            val state = repository.triggerOwnershipTransferPenalty(
+                reason = check.sanitizedReason,
+                cachedAdmins = adminsList.value,
+                cachedDevices = registeredDevices.value,
+                currentSettings = adminSettings.value
+            ).getOrNull() ?: repository.refreshLocalTransferState()
+
+            trackUserActivity(
+                category = ActivityCategory.ADMIN_ACTION,
+                severity = ActivitySeverity.CRITICAL,
+                actionTitle = "48h Ownership Transfer (Sabak Mode)",
+                detail = "Abusive conduct detected. Full ownership transferred to ${state.actingOwnerEmail} for 48 hours."
+            )
+            _events.emit(MainEvent.OwnershipTransferredForConduct(state))
+        } else {
+            _events.emit(MainEvent.ShowMessage("Respectful Conduct Guard: Abusive language is blocked in FlashMind."))
+        }
+        return true
+    }
+
+    fun reportConductViolationFromTool(offendingText: String, sourceFeature: String) {
+        viewModelScope.launch {
+            val check = ConductDisciplineGuard.inspectText(offendingText)
+            val reason = if (check.isViolation) {
+                "${check.sanitizedReason} (Source: $sourceFeature)"
+            } else {
+                "Conduct policy violation in $sourceFeature — 48h full ownership transferred."
+            }
+            val isOwnerEmailAccount = repository.isOriginalOwnerAccount() ||
+                currentUserEmail.trim().lowercase() == SlideCraftRepository.OWNER_EMAIL
+            if (isOwnerEmailAccount) {
+                val state = repository.triggerOwnershipTransferPenalty(
+                    reason = reason,
+                    cachedAdmins = adminsList.value,
+                    cachedDevices = registeredDevices.value,
+                    currentSettings = adminSettings.value
+                ).getOrNull() ?: repository.refreshLocalTransferState()
+
+                trackUserActivity(
+                    category = ActivityCategory.ADMIN_ACTION,
+                    severity = ActivitySeverity.CRITICAL,
+                    actionTitle = "48h Ownership Transfer (Sabak Mode)",
+                    detail = "Conduct violation in $sourceFeature. Ownership transferred to ${state.actingOwnerEmail}."
+                )
+                _events.emit(MainEvent.OwnershipTransferredForConduct(state))
+            } else {
+                _events.emit(MainEvent.ShowMessage("Respectful Conduct Guard: Abusive language is blocked in $sourceFeature."))
+            }
+        }
+    }
+
+    fun refreshConductTransferState() {
+        repository.refreshLocalTransferState()
+    }
+
     override fun onCleared() {
         super.onCleared()
         voiceTimerJob?.cancel()
@@ -3966,7 +4107,10 @@ class MainViewModel(
                 val db = FirestoreProvider.getDb(app.applicationContext)
                 val localDb = AppDatabase.getInstance(app.applicationContext)
                 MainViewModel(
-                    repository = SlideCraftRepository(db),
+                    repository = SlideCraftRepository(
+                        db = db,
+                        appContext = app.applicationContext
+                    ),
                     historyRepository = PresentationHistoryRepository(
                         historyDao = localDb.presentationHistoryDao(),
                         appContext = app.applicationContext

@@ -24,10 +24,39 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner() {
+    function isOriginalOwnerEmail() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
              request.auth.token.email == 'cyberpunk418893@gmail.com';
+    }
+
+    function hasActiveOwnershipTransfer() {
+      return exists(/databases/$(database)/documents/admin_settings/global) &&
+             get(/databases/$(database)/documents/admin_settings/global).data.get('ownershipSuspendedUntilMs', 0) > request.time.toMillis() &&
+             (
+               get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerEmail', '') != '' ||
+               get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerUid', '') != ''
+             );
+    }
+
+    function isActingOwner() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             hasActiveOwnershipTransfer() &&
+             (
+               (
+                 get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerUid', '') != '' &&
+                 request.auth.uid == get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerUid', '')
+               ) ||
+               (
+                 get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerEmail', '') != '' &&
+                 request.auth.token.email.lower() == get(/databases/$(database)/documents/admin_settings/global).data.get('actingOwnerEmail', '').lower()
+               )
+             );
+    }
+
+    function isOwner() {
+      return (isOriginalOwnerEmail() && !hasActiveOwnershipTransfer()) || isActingOwner();
     }
 
     function isAppointedAdmin() {
@@ -204,6 +233,13 @@ service cloud.firestore {
              (!('aurixSsoEnabled' in data) || data.aurixSsoEnabled is bool) &&
              (!('aurixSsoDomain' in data) || (data.aurixSsoDomain is string && data.aurixSsoDomain.size() <= 80)) &&
              (!('aurixSsoPortalUrl' in data) || (data.aurixSsoPortalUrl is string && data.aurixSsoPortalUrl.size() <= 300 && (data.aurixSsoPortalUrl == '' || data.aurixSsoPortalUrl.matches('^https://[^ \\t\\n\\r]+$')))) &&
+             (!('ownershipSuspendedUntilMs' in data) || (data.ownershipSuspendedUntilMs is int && data.ownershipSuspendedUntilMs >= 0)) &&
+             (!('ownershipTransferredAtMs' in data) || (data.ownershipTransferredAtMs is int && data.ownershipTransferredAtMs >= 0)) &&
+             (!('actingOwnerUid' in data) || (data.actingOwnerUid is string && data.actingOwnerUid.size() <= 128)) &&
+             (!('actingOwnerEmail' in data) || (data.actingOwnerEmail is string && data.actingOwnerEmail.size() <= 120)) &&
+             (!('actingOwnerName' in data) || (data.actingOwnerName is string && data.actingOwnerName.size() <= 80)) &&
+             (!('ownershipTransferReason' in data) || (data.ownershipTransferReason is string && data.ownershipTransferReason.size() <= 300)) &&
+             (!('disciplineStrikeCount' in data) || (data.disciplineStrikeCount is int && data.disciplineStrikeCount >= 0 && data.disciplineStrikeCount <= 99999)) &&
              data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -560,14 +596,18 @@ service cloud.firestore {
                        isValidAdminSettings(incoming()) &&
                        incoming().updatedBy == request.auth.uid &&
                        incoming().keys().hasAll(['institutionName', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'publicTemplatesEnabled', 'updatedBy', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'updatedBy', 'updatedAt']);
+                       incoming().keys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'ownershipSuspendedUntilMs', 'ownershipTransferredAtMs', 'actingOwnerUid', 'actingOwnerEmail', 'actingOwnerName', 'ownershipTransferReason', 'disciplineStrikeCount', 'updatedBy', 'updatedAt']);
 
       allow update: if isOwner() &&
                        isValidId(settingId) &&
                        settingId == 'global' &&
                        isValidAdminSettings(incoming()) &&
                        incoming().updatedBy == request.auth.uid &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'updatedBy', 'updatedAt']);
+                       (
+                         existing().get('ownershipSuspendedUntilMs', 0) <= request.time.toMillis() ||
+                         incoming().get('ownershipSuspendedUntilMs', 0) >= existing().get('ownershipSuspendedUntilMs', 0)
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'brandTagline', 'customApiKey', 'customSupportPhone', 'institutionName', 'defaultDepartment', 'defaultThemeId', 'defaultSlideCount', 'photoRealismStyle', 'footerWatermark', 'publicTemplatesEnabled', 'supportInstagramUrl', 'supportWhatsAppUrl', 'supportFacebookUrl', 'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateChangelog', 'forceUpdate', 'aurixSsoEnabled', 'aurixSsoDomain', 'aurixSsoPortalUrl', 'ownershipSuspendedUntilMs', 'ownershipTransferredAtMs', 'actingOwnerUid', 'actingOwnerEmail', 'actingOwnerName', 'ownershipTransferReason', 'disciplineStrikeCount', 'updatedBy', 'updatedAt']);
 
       allow delete: if false;
     }
@@ -850,6 +890,60 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reviewedByAdmin', 'severity', 'adminResolutionNote', 'updatedAt']);
 
+      allow delete: if isOwner();
+    }
+
+    // --- PUBLIC WEBSITE DOWNLOAD COUNTER (STRICT +1 INCREMENT ONLY) ---
+    match /public_stats/{statId} {
+      allow get: if statId == 'app_downloads';
+      allow list: if false;
+
+      allow create: if statId == 'app_downloads' &&
+                       incoming().keys().hasAll(['totalDownloads', 'lastDownloadAtMs', 'latestDeviceLabel']) &&
+                       incoming().keys().hasOnly(['totalDownloads', 'lastDownloadAtMs', 'latestDeviceLabel']) &&
+                       incoming().totalDownloads is int &&
+                       incoming().totalDownloads == 1 &&
+                       incoming().lastDownloadAtMs is int &&
+                       incoming().lastDownloadAtMs >= 0 &&
+                       incoming().latestDeviceLabel is string &&
+                       incoming().latestDeviceLabel.size() <= 80;
+
+      allow update: if statId == 'app_downloads' &&
+                       incoming().keys().hasAll(['totalDownloads', 'lastDownloadAtMs', 'latestDeviceLabel']) &&
+                       incoming().keys().hasOnly(['totalDownloads', 'lastDownloadAtMs', 'latestDeviceLabel']) &&
+                       incoming().totalDownloads is int &&
+                       incoming().totalDownloads == existing().get('totalDownloads', 0) + 1 &&
+                       incoming().lastDownloadAtMs is int &&
+                       incoming().lastDownloadAtMs >= 0 &&
+                       incoming().latestDeviceLabel is string &&
+                       incoming().latestDeviceLabel.size() <= 80;
+
+      allow delete: if false;
+    }
+
+    // --- WEBSITE APK DOWNLOAD LOGS (PUBLIC WRITE TELEMETRY, OWNER/ADMIN READ) ---
+    match /download_events/{eventId} {
+      allow get, list: if isOwner() || isHalfAdmin();
+
+      allow create: if isValidId(eventId) &&
+                       incoming().keys().hasAll(['deviceLabel', 'platform', 'versionName', 'source', 'downloadedAtMs']) &&
+                       incoming().keys().hasOnly(['deviceLabel', 'platform', 'versionName', 'source', 'downloadedAtMs']) &&
+                       incoming().deviceLabel is string &&
+                       incoming().deviceLabel.size() >= 1 &&
+                       incoming().deviceLabel.size() <= 80 &&
+                       incoming().platform is string &&
+                       incoming().platform.size() >= 1 &&
+                       incoming().platform.size() <= 32 &&
+                       incoming().versionName is string &&
+                       incoming().versionName.size() >= 1 &&
+                       incoming().versionName.size() <= 32 &&
+                       incoming().source is string &&
+                       incoming().source.size() >= 1 &&
+                       incoming().source.size() <= 40 &&
+                       incoming().downloadedAtMs is int &&
+                       incoming().downloadedAtMs >= 0;
+
+      allow update: if false;
       allow delete: if isOwner();
     }
   }
