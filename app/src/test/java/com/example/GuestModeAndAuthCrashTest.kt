@@ -52,6 +52,9 @@ class GuestModeAndAuthCrashTest {
             composeTestRule.waitForIdle()
         }
 
+        val topicInputs = composeTestRule.onAllNodesWithTag("topic_input").fetchSemanticsNodes()
+        assertTrue("Expected Create/Home screen (topic_input) immediately on Guest Mode entry", topicInputs.isNotEmpty())
+
         val navTags = listOf(
             "nav_linux",
             "nav_create",
@@ -81,6 +84,13 @@ class GuestModeAndAuthCrashTest {
                 composeTestRule.waitForIdle()
             }
         }
+    }
+
+    @Test
+    fun `resolveWebClientId returns real OAuth client ID without placeholder`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val clientId = com.example.ui.screens.resolveWebClientId(context)
+        assertTrue("Expected non-placeholder OAuth client ID, got: $clientId", clientId.endsWith(".apps.googleusercontent.com") && !clientId.contains("placeholder"))
     }
 
     @Test

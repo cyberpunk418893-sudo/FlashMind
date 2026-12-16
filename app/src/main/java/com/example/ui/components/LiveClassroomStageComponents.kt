@@ -534,6 +534,7 @@ fun LiveInteractiveWhiteboardStage(
                 )
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (size.width <= 2f || size.height <= 2f) return@Canvas
                 val allStrokes = if (activeStrokePoints.size >= 2) {
                     strokes + WhiteboardStroke(colorKey = selectedColorKey, points = activeStrokePoints)
                 } else {

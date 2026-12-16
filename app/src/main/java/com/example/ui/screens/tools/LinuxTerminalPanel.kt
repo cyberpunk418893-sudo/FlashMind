@@ -113,7 +113,7 @@ fun LinuxTerminalPanel(
     val history = remember {
         mutableStateListOf(
             LinuxTerminalLine("┌──(kali㉿flashmind)-[~]", "└─# proot-distro login kali", false),
-            LinuxTerminalLine("", "[AndroNix] Initializing PRoot container for Kali Linux...\n[OK] Bind mounts established. Rootfs active at /data/data/com.example/files/usr/var/lib/proot-distro/installed-rootfs/kali", false),
+            LinuxTerminalLine("", "[AndroNix] Initializing PRoot container for Kali Linux...\n[OK] Bind mounts established. Rootfs active at /data/data/com.ayush.flashmind.sovereign/files/usr/var/lib/proot-distro/installed-rootfs/kali", false),
             LinuxTerminalLine("┌──(kali㉿flashmind)-[~]", "└─# echo 'AndroNix Complete Engine Initialized Successfully!'", false)
         )
     }

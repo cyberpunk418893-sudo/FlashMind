@@ -164,6 +164,7 @@ fun AyzenixOfficialIdentityCard(
     ) {
         // Subtle security grid lines across the badge canvas
         Canvas(modifier = Modifier.matchParentSize()) {
+            if (size.width <= 2f || size.height <= 2f) return@Canvas
             val step = 34f
             var x = 0f
             while (x < size.width) {

@@ -144,14 +144,9 @@ fun AuthScreen(
     var aurixFallbackLocalAccount by remember { mutableStateOf<SavedAurixAccount?>(null) }
 
     LaunchedEffect(credentialManager) {
-        if (credentialManager != null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = onAuthSuccess,
-                onUnauthenticated = {},
-                scope = scope
-            )
+        val existingUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        if (existingUser != null) {
+            onAuthSuccess()
         }
     }
 
@@ -691,7 +686,12 @@ fun AuthScreen(
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !isLoading) { onEnterPreviewMode() }
+                            .clickable(enabled = !isLoading) {
+                                runCatching { onEnterPreviewMode() }.onFailure { err ->
+                                    Log.e("Auth", "Failed to enter guest preview mode", err)
+                                    errorMessage = err.localizedMessage ?: "Unable to open Guest Mode right now."
+                                }
+                            }
                             .testTag("guest_preview_button")
                     ) {
                         Row(
@@ -1066,6 +1066,21 @@ private fun BentoFeatureCard(
     }
 }
 
+private const val PRODUCTION_WEB_CLIENT_ID = "619830380244-r1mgo6h9cbjm8r8gvtnf3rr7vfo2knvu.apps.googleusercontent.com"
+
+internal fun resolveWebClientId(context: Context): String {
+    val fromRes = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Throwable) {
+        null
+    }
+    return if (!fromRes.isNullOrBlank() && !fromRes.contains("placeholder")) {
+        fromRes
+    } else {
+        PRODUCTION_WEB_CLIENT_ID
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -1078,12 +1093,7 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Throwable) {
-        onUnauthenticated()
-        return
-    }
+    val clientId = resolveWebClientId(context)
     val activity = context.findActivity()
     if (activity == null) {
         onUnauthenticated()
@@ -1092,7 +1102,7 @@ fun attemptAutoSignIn(
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
+        .setAutoSelectEnabled(false)
         .build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
@@ -1104,7 +1114,7 @@ fun attemptAutoSignIn(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                runCatching { onAuthSuccess() }
             } else {
                 onUnauthenticated()
             }
@@ -1123,29 +1133,27 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Throwable) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+    val activity = context.findActivity()
+    if (activity == null) {
+        onAuthError("Unable to find an active screen for Google Sign-In. Please reopen the app.")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
-
     scope.launch {
         try {
-            val activity = context.findActivity()
-            if (activity == null) {
-                onAuthError("Unable to find an active screen for Google Sign-In. Please reopen the app.")
-                return@launch
-            }
+            val clientId = resolveWebClientId(context)
+            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInOption)
+                .build()
+
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                runCatching { onAuthSuccess() }.onFailure { navErr ->
+                    Log.e("Auth", "Navigation callback error after Google Sign-In", navErr)
+                    onAuthError("Signed in, but failed to open workspace. Please reopen the app.")
+                }
             } else {
                 onAuthError("Unexpected credential type returned.")
             }
@@ -1216,12 +1224,7 @@ private fun performAurixOneTapSignIn(
         onShowLocalFallback("Cloud credential sync unavailable on this device.", aurixAccount)
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Throwable) {
-        onShowLocalFallback("Missing Google Play configuration on this build.", aurixAccount)
-        return
-    }
+    val clientId = resolveWebClientId(context)
     val activity = context.findActivity()
     if (activity == null) {
         onShowLocalFallback("Could not attach Android sign-in window.", aurixAccount)
@@ -1347,12 +1350,7 @@ private fun restoreAurixAccountsFromCloud(
         onError("Google Credential Manager is unavailable on this device.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Throwable) {
-        onError("Cloud configuration unavailable on this build.")
-        return
-    }
+    val clientId = resolveWebClientId(context)
     val activity = context.findActivity()
     if (activity == null) {
         onError("Unable to open Android sign-in window. Please reopen the app.")

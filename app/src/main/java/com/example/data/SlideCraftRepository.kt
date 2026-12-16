@@ -294,8 +294,11 @@ class SlideCraftRepository(
     }
 
     fun observeMyPresentations(userId: String): Flow<List<PresentationDeck>> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "User ID mismatch" }
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || uid != userId) {
+            emit(emptyList())
+            return@flow
+        }
         val path = PRESENTATIONS
         emitAll(
             db.collection(PRESENTATIONS)
@@ -316,7 +319,7 @@ class SlideCraftRepository(
                     if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
-                    throw error
+                    emit(emptyList())
                 }
         )
     }
@@ -349,7 +352,11 @@ class SlideCraftRepository(
     }
 
     fun observeAllPresentationsForAdmin(): Flow<List<PresentationDeck>> = flow {
-        val uid = requireUserId()
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            emit(emptyList())
+            return@flow
+        }
         val path = PRESENTATIONS
         emitAll(
             db.collection(PRESENTATIONS)
@@ -370,14 +377,17 @@ class SlideCraftRepository(
                     if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
-                    throw error
+                    emit(emptyList())
                 }
         )
     }
 
     fun observePresenterProfile(userId: String): Flow<PresenterProfile?> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "User ID mismatch" }
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || uid != userId) {
+            emit(null)
+            return@flow
+        }
         val path = "$USERS/$uid"
         emitAll(
             db.collection(USERS).document(uid)
@@ -399,13 +409,17 @@ class SlideCraftRepository(
                     if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
-                    throw error
+                    emit(null)
                 }
         )
     }
 
     fun observeAdminSettings(): Flow<AdminSettings> = flow {
-        val uid = requireUserId()
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            emit(AdminSettings())
+            return@flow
+        }
         val path = "$ADMIN_SETTINGS/$GLOBAL_SETTINGS_DOC"
         emitAll(
             db.collection(ADMIN_SETTINGS).document(GLOBAL_SETTINGS_DOC)
@@ -429,13 +443,17 @@ class SlideCraftRepository(
                     if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
-                    throw error
+                    emit(AdminSettings())
                 }
         )
     }
 
     fun observeCuratedTemplates(): Flow<List<CuratedTemplate>> = flow {
-        val uid = requireUserId()
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            emit(emptyList())
+            return@flow
+        }
         val path = CURATED_TEMPLATES
         emitAll(
             db.collection(CURATED_TEMPLATES)
@@ -455,7 +473,7 @@ class SlideCraftRepository(
                     if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
-                    throw error
+                    emit(emptyList())
                 }
         )
     }
@@ -571,8 +589,11 @@ class SlideCraftRepository(
     }
 
     fun observePresentationDraft(userId: String): Flow<PresentationDraft?> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "User ID mismatch" }
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || uid != userId) {
+            emit(null)
+            return@flow
+        }
         val path = "$PRESENTATION_DRAFTS/$uid"
         emitAll(
             db.collection(PRESENTATION_DRAFTS).document(uid)
@@ -688,8 +709,11 @@ class SlideCraftRepository(
     }
 
     fun observeResumeSession(userId: String): Flow<ResumeSessionMetadata?> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "User ID mismatch" }
+        val uid = auth?.currentUser?.uid
+        if (uid.isNullOrBlank() || uid != userId) {
+            emit(null)
+            return@flow
+        }
         val path = "$PRESENTATION_SESSIONS/$uid"
         emitAll(
             db.collection(PRESENTATION_SESSIONS).document(uid)

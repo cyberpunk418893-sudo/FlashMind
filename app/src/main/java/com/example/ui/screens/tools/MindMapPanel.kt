@@ -532,10 +532,11 @@ private fun RadialMindMapDiagramCard(
                 val radiusY = (hPx * 0.34f).coerceAtLeast(52f)
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.minDimension <= 2f) return@Canvas
                     // Subtle orbital guide ring
                     drawCircle(
                         color = SingularityCyan.copy(alpha = 0.16f),
-                        radius = minOf(radiusX, radiusY) * 1.02f,
+                        radius = (minOf(radiusX, radiusY) * 1.02f).coerceAtLeast(1f),
                         center = Offset(size.width / 2f, size.height / 2f),
                         style = Stroke(
                             width = 2f,

@@ -153,6 +153,7 @@ fun ProfileScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             if (isHackerOwner) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.width <= 2f || size.height <= 2f) return@Canvas
                     val gridStep = 44f
                     var x = 0f
                     while (x < size.width) {

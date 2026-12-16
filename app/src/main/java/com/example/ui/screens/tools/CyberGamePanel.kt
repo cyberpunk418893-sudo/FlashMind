@@ -337,6 +337,7 @@ fun CyberGamePanel() {
         ) {
             // Read frameTick so Compose invalidates the Canvas smoothly every frame
             val tick = sim.frameTick
+            if (size.width <= 2f || size.height <= 2f) return@Canvas
             val w = size.width
             val h = size.height
 

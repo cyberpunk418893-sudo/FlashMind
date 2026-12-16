@@ -18,14 +18,24 @@ object FirestoreProvider {
 
     fun getDb(context: Context): FirebaseFirestore {
         val appCtx = context.applicationContext ?: context
-        if (com.google.firebase.FirebaseApp.getApps(appCtx).isEmpty()) {
-            com.google.firebase.FirebaseApp.initializeApp(appCtx)
+        runCatching {
+            if (com.google.firebase.FirebaseApp.getApps(appCtx).isEmpty()) {
+                com.google.firebase.FirebaseApp.initializeApp(appCtx)
+            }
         }
-        val dbId = appCtx.getString(R.string.firestore_database_id)
-        val db = FirebaseFirestore.getInstance(dbId)
-        if (configuredDbId != dbId) {
+        val dbId = runCatching { appCtx.getString(R.string.firestore_database_id) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        val db = if (dbId != null) {
+            runCatching { FirebaseFirestore.getInstance(dbId) }
+                .getOrElse { FirebaseFirestore.getInstance() }
+        } else {
+            FirebaseFirestore.getInstance()
+        }
+        val cacheKey = dbId ?: "(default)"
+        if (configuredDbId != cacheKey) {
             synchronized(this) {
-                if (configuredDbId != dbId) {
+                if (configuredDbId != cacheKey) {
                     val cacheBytes = if (DevicePerformanceProfile.isLowRamTier(appCtx)) {
                         24L * 1024L * 1024L
                     } else {
@@ -41,7 +51,7 @@ object FirestoreProvider {
                             .build()
                         db.firestoreSettings = settings
                     }
-                    configuredDbId = dbId
+                    configuredDbId = cacheKey
                 }
             }
         }

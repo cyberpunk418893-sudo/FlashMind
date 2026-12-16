@@ -484,7 +484,7 @@ private fun MainWorkspace(
     val offlineSelectedDeck by viewModel.offlineSelectedDeck.collectAsStateWithLifecycle()
     val previewSharedDeck by viewModel.previewSharedDeck.collectAsStateWithLifecycle()
 
-    var currentTab by rememberSaveable { mutableStateOf(MainTab.LINUX) }
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.CREATE) }
     var requestedAiToolSection by remember { mutableStateOf<AiToolSection?>(null) }
     var requestedChatVoiceOrbTrigger by remember { mutableStateOf(0) }
     var pendingSafSource by remember { mutableStateOf<Pair<File, String>?>(null) }
@@ -641,8 +641,9 @@ private fun MainWorkspace(
         }
     }
 
-    LaunchedEffect(currentUserId) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    LaunchedEffect(currentUserId, showDeveloperIntro) {
+        if (!showDeveloperIntro &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !AyzenixNotificationManager.hasNotificationPermission(context)
         ) {
             kotlinx.coroutines.delay(900L)

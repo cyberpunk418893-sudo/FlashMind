@@ -321,6 +321,7 @@ private fun NativeBarChartCanvas(points: List<ChartDataPoint>) {
             .fillMaxWidth()
             .height(170.dp)
     ) {
+        if (size.width <= 2f || size.height <= 2f) return@Canvas
         val count = points.size.coerceAtLeast(1)
         val slotWidth = size.width / count
         val barWidth = (slotWidth * 0.54f).coerceAtLeast(12f)
@@ -361,8 +362,9 @@ private fun NativeDonutChartCanvas(points: List<ChartDataPoint>) {
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(156.dp)) {
-            val strokePx = 28.dp.toPx()
-            val diameter = minOf(size.width, size.height) - strokePx
+            if (size.minDimension <= 2f) return@Canvas
+            val strokePx = 28.dp.toPx().coerceAtMost(size.minDimension * 0.4f)
+            val diameter = (minOf(size.width, size.height) - strokePx).coerceAtLeast(1f)
             val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
             val arcSize = Size(diameter, diameter)
 
