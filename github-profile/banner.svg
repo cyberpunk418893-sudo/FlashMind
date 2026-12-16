@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-label="FlashMind — Beyond Limits. Built in a Flash. Created by Ayush">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050814" />
+      <stop offset="50%" stop-color="#0B1226" />
+      <stop offset="100%" stop-color="#110C28" />
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="22%" cy="30%" r="45%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#00F0FF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="purpleGlow" cx="82%" cy="65%" r="50%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00F0FF" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Base & Ambient Glows -->
+  <rect width="1280" height="380" rx="22" fill="url(#bgGrad)" />
+  <rect width="1280" height="380" rx="22" fill="url(#grid)" />
+  <rect width="1280" height="380" rx="22" fill="url(#cyanGlow)" />
+  <rect width="1280" height="380" rx="22" fill="url(#purpleGlow)" />
+  <rect x="1.5" y="1.5" width="1277" height="377" rx="21" fill="none" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="2" />
+
+  <!-- Top Accent Line -->
+  <rect x="76" y="46" width="88" height="4" rx="2" fill="url(#accentBar)" />
+  <text x="178" y="53" fill="#38BDF8" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="3">OFFICIAL ANDROID STUDIO • CLOSED-SOURCE RELEASE</text>
+
+  <!-- Brand Mark Emblem (Right Side) -->
+  <g transform="translate(950, 76)">
+    <rect x="0" y="0" width="228" height="228" rx="44" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="2.5" />
+    <circle cx="114" cy="114" r="78" fill="none" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="4" stroke-dasharray="14 8" />
+    <path d="M114,52 L166,164 L138,164 L125,134 L103,134 L90,164 L62,164 Z" fill="#38BDF8" />
+    <path d="M114,78 L132,122 L96,122 Z" fill="#8B5CF6" />
+  </g>
+
+  <!-- Main Heading & Copy -->
+  <text x="76" y="138" fill="url(#titleGrad)" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="900" letter-spacing="-1">FlashMind</text>
+  <text x="76" y="185" fill="#E2E8F0" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600">Beyond Limits. Built in a Flash.</text>
+  <text x="76" y="226" fill="#94A3B8" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="500">AI Presentation Studio • Blue Pulse Voice AI • Live Classrooms • Creator Toolkit</text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(76, 266)">
+    <rect x="0" y="0" width="196" height="42" rx="10" fill="#0EA5E9" fill-opacity="0.16" stroke="#38BDF8" stroke-opacity="0.5" />
+    <text x="98" y="27" text-anchor="middle" fill="#38BDF8" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">⚡ Android APK v30.0.0</text>
+
+    <rect x="212" y="0" width="218" height="42" rx="10" fill="#8B5CF6" fill-opacity="0.16" stroke="#A78BFA" stroke-opacity="0.5" />
+    <text x="321" y="27" text-anchor="middle" fill="#C4B5FD" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">🛡️ Official Signed Build</text>
+
+    <rect x="446" y="0" width="210" height="42" rx="10" fill="#10B981" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.45" />
+    <text x="551" y="27" text-anchor="middle" fill="#6EE7B7" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">👨‍💻 Built by Ayush</text>
+  </g>
+</svg>
