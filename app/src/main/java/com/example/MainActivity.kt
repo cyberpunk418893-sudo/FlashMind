@@ -189,6 +189,7 @@ import com.example.ui.theme.StudioHairline
 import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.TextSecondaryDark
 import com.example.ui.theme.ayzenixNeonBorder
+import com.example.util.AppCrashShield
 import com.example.ui.viewmodel.AiToolsEvent
 import com.example.ui.viewmodel.AiToolsViewModel
 import com.example.ui.viewmodel.MainEvent
@@ -227,6 +228,7 @@ class MainActivity : ComponentActivity() {
     private var incomingDeepLinkUri by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        runCatching { AppCrashShield.install(applicationContext ?: this) }
         super.onCreate(savedInstanceState)
         incomingDeepLinkUri = intent?.dataString
         enableEdgeToEdge(
@@ -323,6 +325,139 @@ fun AppContent(
     if (isAppInitializing) {
         AyzenixDhakarLoadingOverlay(statusLine = "IGNITING FLASHMIND ENGINE...")
         return
+    }
+
+    var pendingCrashSnapshot by remember(context) {
+        mutableStateOf(AppCrashShield.readLastCrashReport(context))
+    }
+    var crashCopiedToast by remember { mutableStateOf(false) }
+    var aiDiagnosisResult by remember { mutableStateOf<com.example.ai.AiDiagnosticResult?>(null) }
+    var isAnalyzingCrash by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingCrashSnapshot) {
+        val snapshot = pendingCrashSnapshot ?: return@LaunchedEffect
+        isAnalyzingCrash = true
+        val result = com.example.ai.FlashMindAiDoctor.diagnoseCrash(context, snapshot.summary)
+        aiDiagnosisResult = result
+        isAnalyzingCrash = false
+    }
+
+    pendingCrashSnapshot?.let { crash ->
+        AlertDialog(
+            onDismissRequest = {
+                AppCrashShield.clearLastCrashReport(context)
+                pendingCrashSnapshot = null
+            },
+            containerColor = CyberCard,
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "AI Self-Healing Doctor",
+                    tint = NeonCyan
+                )
+            },
+            title = {
+                Text(
+                    text = "AI Auto-Fix & Crash Doctor",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "FlashMind AI detected a previous crash and analyzed the root cause:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFCBD5E1)
+                    )
+                    Surface(
+                        color = CyberVoid,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isAnalyzingCrash) "AI Doctor Analyzing Crash..." else "AI Diagnosis & Auto-Fix:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NeonCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = aiDiagnosisResult?.rootCauseSummary ?: crash.summary.take(220),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFDE68A)
+                            )
+                            if (aiDiagnosisResult != null) {
+                                Text(
+                                    text = "Action: ${aiDiagnosisResult?.suggestedFixAction}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF86EFAC),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    if (crashCopiedToast) {
+                        Text(
+                            text = "Crash log & AI diagnosis copied to clipboard.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonCyan
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        AppCrashShield.clearLastCrashReport(context)
+                        pendingCrashSnapshot = null
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("crash_shield_dismiss_button")
+                ) {
+                    Text("Auto-Fix & Continue")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            val payload = buildString {
+                                appendLine("Crash Summary: ${crash.summary}")
+                                appendLine("AI Diagnosis: ${aiDiagnosisResult?.rootCauseSummary}")
+                                appendLine("Suggested Fix: ${aiDiagnosisResult?.suggestedFixAction}")
+                            }
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("FlashMind AI Doctor Report", payload))
+                            crashCopiedToast = true
+                        }
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("crash_shield_copy_button")
+                ) {
+                    Text("Copy Report")
+                }
+            }
+        )
     }
 
     val firebaseAuth = remember(context) {

@@ -237,9 +237,9 @@ fun DeckReadinessAndVivaDialog(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (evaluation != null) {
+                        evaluation?.let { evalResult ->
                             IconButton(
-                                onClick = { shareVivaCheatSheet(context, deck, selectedPersona, evaluation!!) },
+                                onClick = { shareVivaCheatSheet(context, deck, selectedPersona, evalResult) },
                                 modifier = Modifier.testTag("viva_share_button")
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = "Share Viva Q&A", tint = NeonCyan)

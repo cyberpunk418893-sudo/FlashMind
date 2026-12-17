@@ -83,12 +83,14 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.data.SlideCraftRepository
 import com.example.model.PresenterProfile
 import com.example.security.AurixAccountCodec
 import com.example.security.AurixSsoPrefs
+import com.example.security.GoogleSignInErrorGuidance
+import com.example.security.GoogleSignInHelper
+import com.example.security.GoogleSignInOutcome
 import com.example.security.SavedAurixAccount
 import com.example.security.SecurityUrlSanitizer
 import com.example.ui.components.AurixSsoAccountSheet
@@ -98,7 +100,6 @@ import com.example.ui.theme.AyzenixLogoWordmark
 import com.example.ui.theme.LocalAyzenixGlassMood
 import com.example.ui.theme.MidnightInk
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
@@ -128,6 +129,7 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showAddGoogleAccountAction by remember { mutableStateOf(false) }
 
     // 0 = Quick Sign In, 1 = Student Registration (with live ID Card Preview)
     var authMode by rememberSaveable { mutableIntStateOf(0) }
@@ -262,6 +264,7 @@ fun AuthScreen(
                                 onClick = {
                                     authMode = 0
                                     errorMessage = null
+                                    showAddGoogleAccountAction = false
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -276,6 +279,7 @@ fun AuthScreen(
                                 onClick = {
                                     authMode = 1
                                     errorMessage = null
+                                    showAddGoogleAccountAction = false
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -447,15 +451,49 @@ fun AuthScreen(
                         if (currentError != null) {
                             Surface(
                                 color = Color(0xFF3D131E),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.25f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_error_banner")
                             ) {
-                                Text(
-                                    text = currentError,
-                                    color = Color(0xFFFEE2E2),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = currentError,
+                                        color = Color(0xFFFEE2E2),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (showAddGoogleAccountAction) {
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = {
+                                                GoogleSignInHelper.openAddGoogleAccountSettings(context)
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("auth_add_google_account_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PersonAdd,
+                                                contentDescription = "Open Google Account Settings",
+                                                tint = Color(0xFFFEE2E2),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Add / Check Google Account",
+                                                color = Color(0xFFFEE2E2),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -480,9 +518,11 @@ fun AuthScreen(
                                 .clickable(enabled = !isLoading) {
                                     if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
                                         errorMessage = "Please enter your Full Name and Roll Number to register."
+                                        showAddGoogleAccountAction = false
                                         return@clickable
                                     }
                                     errorMessage = null
+                                    showAddGoogleAccountAction = false
                                     aurixSheetError = null
                                     aurixRestoreNotice = null
                                     aurixFallbackLocalAccount = null
@@ -600,15 +640,18 @@ fun AuthScreen(
                         onClick = {
                             if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
                                 errorMessage = "Please enter your Full Name and Roll Number to register."
+                                showAddGoogleAccountAction = false
                                 return@Button
                             }
                             val cm = credentialManager
                             if (cm == null) {
-                                errorMessage = "Google Credential Manager is unavailable on this device."
+                                errorMessage = "Google Credential Manager is unavailable on this device. You can add a Google account in Settings or explore in Guest Mode."
+                                showAddGoogleAccountAction = true
                                 return@Button
                             }
                             isLoading = true
                             errorMessage = null
+                            showAddGoogleAccountAction = false
                             val shouldSaveProfile = authMode == 1 && fullName.isNotBlank() && rollNumber.isNotBlank()
                             val capturedName = fullName.trim()
                             val capturedRoll = rollNumber.trim()
@@ -636,15 +679,19 @@ fun AuthScreen(
                                         }
                                     }
                                     isLoading = false
+                                    showAddGoogleAccountAction = false
                                     onAuthSuccess()
                                 },
-                                onAuthError = { msg ->
+                                onAuthErrorGuidance = { guidance ->
                                     isLoading = false
-                                    errorMessage = msg
+                                    errorMessage = guidance.message
+                                    showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
                                 },
                                 scope = scope,
-                                onAuthCancelled = {
+                                onAuthCancelled = { guidance ->
                                     isLoading = false
+                                    errorMessage = guidance.message
+                                    showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
                                 }
                             )
                         },
@@ -1129,41 +1176,47 @@ fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
     onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit,
+    onAuthError: (String) -> Unit = {},
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (GoogleSignInErrorGuidance) -> Unit = {},
+    onAuthErrorGuidance: (GoogleSignInErrorGuidance) -> Unit = { onAuthError(it.message) }
 ) {
     val activity = context.findActivity()
     if (activity == null) {
-        onAuthError("Unable to find an active screen for Google Sign-In. Please reopen the app.")
+        val guidance = GoogleSignInErrorGuidance(
+            message = "Unable to find an active screen for Google Sign-In. Please reopen the app."
+        )
+        onAuthError(guidance.message)
+        onAuthErrorGuidance(guidance)
         return
     }
     scope.launch {
-        try {
-            val clientId = resolveWebClientId(context)
-            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(signInOption)
-                .build()
-
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        val clientId = resolveWebClientId(context)
+        when (
+            val outcome = GoogleSignInHelper.signInWithGoogle(
+                activity = activity,
+                credentialManager = credentialManager,
+                serverClientId = clientId,
+                preferSilentAuthorizedFirst = false
+            )
+        ) {
+            is GoogleSignInOutcome.Success -> {
                 runCatching { onAuthSuccess() }.onFailure { navErr ->
                     Log.e("Auth", "Navigation callback error after Google Sign-In", navErr)
-                    onAuthError("Signed in, but failed to open workspace. Please reopen the app.")
+                    val guidance = GoogleSignInErrorGuidance(
+                        message = "Signed in, but failed to open workspace. Please reopen the app."
+                    )
+                    onAuthError(guidance.message)
+                    onAuthErrorGuidance(guidance)
                 }
-            } else {
-                onAuthError("Unexpected credential type returned.")
             }
-        } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            Log.e("Auth", "Google Sign-In failed", t)
-            onAuthError(t.localizedMessage ?: "Sign in failed. Please check Play Services & internet.")
+            is GoogleSignInOutcome.Cancelled -> {
+                onAuthCancelled(outcome.guidance)
+            }
+            is GoogleSignInOutcome.Failure -> {
+                onAuthError(outcome.guidance.message)
+                onAuthErrorGuidance(outcome.guidance)
+            }
         }
     }
 }
@@ -1232,35 +1285,16 @@ private fun performAurixOneTapSignIn(
     }
 
     scope.launch {
-        try {
-            // Step 1: Try silent 1-tap authorized Google credential first
-            var cred = runCatching {
-                val silentOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(true)
-                    .setServerClientId(clientId)
-                    .setAutoSelectEnabled(true)
-                    .build()
-                val silentRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(silentOption)
-                    .build()
-                credentialManager.getCredential(activity, silentRequest).credential
-            }.getOrNull()
-
-            // Step 2: Fallback to interactive account picker if not silently authorized
-            if (cred == null) {
-                val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-                val interactiveRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(signInOption)
-                    .build()
-                cred = credentialManager.getCredential(activity, interactiveRequest).credential
-            }
-
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val result = Firebase.auth
-                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                    .await()
-                val authedUser = result.user ?: Firebase.auth.currentUser
+        when (
+            val outcome = GoogleSignInHelper.signInWithGoogle(
+                activity = activity,
+                credentialManager = credentialManager,
+                serverClientId = clientId,
+                preferSilentAuthorizedFirst = true
+            )
+        ) {
+            is GoogleSignInOutcome.Success -> {
+                val authedUser = outcome.user ?: runCatching { Firebase.auth.currentUser }.getOrNull()
                 val uid = authedUser?.uid
                 if (!uid.isNullOrBlank()) {
                     syncAurixProfileToCloud(
@@ -1279,19 +1313,13 @@ private fun performAurixOneTapSignIn(
                         lastUsedAtMillis = System.currentTimeMillis()
                     )
                 )
-            } else {
-                onShowLocalFallback("Unsupported credential returned from device.", aurixAccount)
             }
-        } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "AURIX 1-tap linking dismissed by user: ${e.message}")
-            onAuthCancelled()
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            Log.w("Auth", "AURIX 1-tap cloud link unavailable: ${t.message}")
-            val reason = t.localizedMessage?.take(120).orEmpty().ifBlank {
-                "Cloud account sync unavailable right now."
+            is GoogleSignInOutcome.Cancelled -> {
+                onAuthCancelled()
             }
-            onShowLocalFallback(reason, aurixAccount)
+            is GoogleSignInOutcome.Failure -> {
+                onShowLocalFallback(outcome.guidance.message.take(160), aurixAccount)
+            }
         }
     }
 }
@@ -1361,20 +1389,25 @@ private fun restoreAurixAccountsFromCloud(
         try {
             var authedUser = runCatching { Firebase.auth.currentUser }.getOrNull()
             if (authedUser == null) {
-                val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(signInOption)
-                    .build()
-                val cred = credentialManager.getCredential(activity, request).credential
-                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                    val result = Firebase.auth
-                        .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                        .await()
-                    authedUser = result.user ?: Firebase.auth.currentUser
-                } else {
-                    onError("Unsupported credential returned from device.")
-                    return@launch
+                when (
+                    val outcome = GoogleSignInHelper.signInWithGoogle(
+                        activity = activity,
+                        credentialManager = credentialManager,
+                        serverClientId = clientId,
+                        preferSilentAuthorizedFirst = false
+                    )
+                ) {
+                    is GoogleSignInOutcome.Success -> {
+                        authedUser = outcome.user ?: runCatching { Firebase.auth.currentUser }.getOrNull()
+                    }
+                    is GoogleSignInOutcome.Cancelled -> {
+                        onCancelled()
+                        return@launch
+                    }
+                    is GoogleSignInOutcome.Failure -> {
+                        onError(outcome.guidance.message)
+                        return@launch
+                    }
                 }
             }
             val userEmail = authedUser?.email.orEmpty()
@@ -1401,13 +1434,10 @@ private fun restoreAurixAccountsFromCloud(
             }
             val merged = AurixSsoPrefs.mergeAndSaveAccounts(appCtx, cloudAccounts)
             onRestored(merged, userEmail.ifBlank { "Google Cloud" })
-        } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "AURIX cloud restore cancelled: ${e.message}")
-            onCancelled()
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             Log.w("Auth", "AURIX cloud restore failed: ${t.message}")
-            onError(t.localizedMessage ?: "Cloud restore failed. Please check Play Services & internet.")
+            onError(GoogleSignInHelper.classifyError(t).message)
         }
     }
 }

@@ -113,4 +113,65 @@ class GuestModeAndAuthCrashTest {
         assertTrue("Expected inserted Room history item to be observed", match != null)
         dao.deleteById(match!!.id)
     }
+
+    @Test
+    fun `GoogleSignInHelper classifies credential, provider, cancellation, and developer errors cleanly`() {
+        val cancelled = com.example.security.GoogleSignInHelper.classifyError(
+            androidx.credentials.exceptions.GetCredentialCancellationException("User cancelled")
+        )
+        assertTrue(cancelled.isCancellation)
+        assertTrue(cancelled.message.contains("cancelled", ignoreCase = true))
+
+        val noCred = com.example.security.GoogleSignInHelper.classifyError(
+            androidx.credentials.exceptions.NoCredentialException("No credentials available")
+        )
+        assertTrue(noCred.showAddGoogleAccountAction)
+        assertTrue(noCred.message.contains("Google account", ignoreCase = true))
+
+        val providerErr = com.example.security.GoogleSignInHelper.classifyError(
+            androidx.credentials.exceptions.GetCredentialProviderConfigurationException("Provider missing")
+        )
+        assertTrue(providerErr.showAddGoogleAccountAction)
+        assertTrue(providerErr.message.contains("Play Services", ignoreCase = true))
+
+        val devErr = com.example.security.GoogleSignInHelper.classifyError(
+            IllegalStateException("10: DEVELOPER_ERROR")
+        )
+        assertTrue(devErr.message.contains("SHA-1", ignoreCase = true))
+    }
+
+    @Test
+    fun `AppCrashShield records reads and clears crash diagnostics safely`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        com.example.util.AppCrashShield.clearLastCrashReport(context)
+        assertTrue(com.example.util.AppCrashShield.readLastCrashReport(context) == null)
+
+        val err = IllegalStateException("Simulated OOM crash", IllegalArgumentException("Bad payload"))
+        com.example.util.AppCrashShield.recordCrash(context, "main", err)
+
+        val snapshot = com.example.util.AppCrashShield.readLastCrashReport(context)
+        assertTrue("Expected persisted crash report", snapshot != null)
+        assertTrue(snapshot!!.summary.contains("Simulated OOM crash"))
+        assertTrue(snapshot.summary.contains("Caused by"))
+        assertTrue(snapshot.summary.length <= 1800)
+
+        com.example.util.AppCrashShield.clearLastCrashReport(context)
+        assertTrue(com.example.util.AppCrashShield.readLastCrashReport(context) == null)
+    }
+
+    @Test
+    fun `AiResponseFormatter handles markdown headings quotes bullets and numbers without unsafe assertions`() {
+        val formatted = com.example.util.AiResponseFormatter.formatProfessionalPlainText(
+            """
+            # FlashMind Heading
+            > Quoted Insight
+            - First **bold** bullet
+            1. First `code` step
+            """.trimIndent()
+        )
+        assertTrue(formatted.contains("FLASHMIND HEADING"))
+        assertTrue(formatted.contains("\"Quoted Insight\""))
+        assertTrue(formatted.contains("• First bold bullet"))
+        assertTrue(formatted.contains("1. First code step"))
+    }
 }

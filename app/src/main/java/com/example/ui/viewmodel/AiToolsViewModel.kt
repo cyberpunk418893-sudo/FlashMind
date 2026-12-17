@@ -344,8 +344,9 @@ class AiToolsViewModel(
                 for ((idx, config) in failoverConfigs.withIndex()) {
                     val (attemptModel, attemptSearch, attemptMaps) = config
                     val attemptTimeoutMs = if (idx == 0) 25_000L else 35_000L
-                    var session = if (idx == 0 && activeChat != null) {
-                        activeChat!!
+                    val existingChat = activeChat
+                    var session = if (idx == 0 && existingChat != null) {
+                        existingChat
                     } else {
                         repository.createChatSession(
                             modelOption = attemptModel,

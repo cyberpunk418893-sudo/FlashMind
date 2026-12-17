@@ -64,24 +64,30 @@ object AiResponseFormatter {
                 }
                 continue
             }
+            val headingMatch = HEADING_REGEX.matchEntire(line)
+            val quoteMatch = if (headingMatch == null) QUOTE_REGEX.matchEntire(line) else null
+            val bulletMatch = if (headingMatch == null && quoteMatch == null) BULLET_REGEX.matchEntire(line) else null
+            val numberedMatch = if (headingMatch == null && quoteMatch == null && bulletMatch == null) {
+                NUMBERED_REGEX.matchEntire(line)
+            } else {
+                null
+            }
             val cleanedLine = when {
-                HEADING_REGEX.matches(line) -> {
-                    val title = HEADING_REGEX.matchEntire(line)!!.groupValues[1]
+                headingMatch != null -> {
+                    val title = headingMatch.groupValues[1]
                     stripInlineMarkup(title).uppercase()
                 }
-                QUOTE_REGEX.matches(line) -> {
-                    val body = QUOTE_REGEX.matchEntire(line)!!.groupValues[1]
+                quoteMatch != null -> {
+                    val body = quoteMatch.groupValues[1]
                     "\"${stripInlineMarkup(body)}\""
                 }
-                BULLET_REGEX.matches(line) -> {
-                    val m = BULLET_REGEX.matchEntire(line)!!
-                    val indent = if (m.groupValues[1].length >= 2) "    " else ""
-                    "$indent• ${stripInlineMarkup(m.groupValues[2])}"
+                bulletMatch != null -> {
+                    val indent = if (bulletMatch.groupValues[1].length >= 2) "    " else ""
+                    "$indent• ${stripInlineMarkup(bulletMatch.groupValues[2])}"
                 }
-                NUMBERED_REGEX.matches(line) -> {
-                    val m = NUMBERED_REGEX.matchEntire(line)!!
-                    val indent = if (m.groupValues[1].length >= 2) "   " else ""
-                    "$indent${m.groupValues[2]} ${stripInlineMarkup(m.groupValues[3])}"
+                numberedMatch != null -> {
+                    val indent = if (numberedMatch.groupValues[1].length >= 2) "   " else ""
+                    "$indent${numberedMatch.groupValues[2]} ${stripInlineMarkup(numberedMatch.groupValues[3])}"
                 }
                 line.trimStart().startsWith("|") && line.trimEnd().endsWith("|") -> {
                     line.trim().trim('|')
