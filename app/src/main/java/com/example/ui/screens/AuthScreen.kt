@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -70,7 +71,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.example.BuildConfig
-import com.example.R
 import com.example.data.SlideCraftRepository
 import com.example.model.PresenterProfile
 import com.example.security.ActiveVaultSession
@@ -843,9 +843,11 @@ private fun AuthModeTabPill(
     }
 }
 
+@SuppressLint("DiscouragedApi")
 internal fun resolveWebClientId(context: Context): String {
     val fromRes = try {
-        context.getString(R.string.default_web_client_id)
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        if (resId != 0) context.getString(resId) else null
     } catch (_: Throwable) {
         null
     }.orEmpty().trim()
