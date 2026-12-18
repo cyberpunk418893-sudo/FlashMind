@@ -1,21 +1,16 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
-import com.example.util.findActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,22 +26,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,9 +41,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,8 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -83,22 +69,33 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.SlideCraftRepository
 import com.example.model.PresenterProfile
+import com.example.security.ActiveVaultSession
 import com.example.security.AurixAccountCodec
 import com.example.security.AurixSsoPrefs
+import com.example.security.GmailOtpRelay
 import com.example.security.GoogleSignInErrorGuidance
 import com.example.security.GoogleSignInHelper
 import com.example.security.GoogleSignInOutcome
+import com.example.security.HardenedAuthVault
+import com.example.security.HardenedAuthVaultEngine
 import com.example.security.SavedAurixAccount
 import com.example.security.SecurityUrlSanitizer
 import com.example.ui.components.AurixSsoAccountSheet
+import com.example.ui.components.AyzenixAnimatedLogo
+import com.example.ui.components.FirstRunAdminClaimDialog
+import com.example.ui.components.GmailOtpRelayConfigDialog
+import com.example.ui.components.UserRegisterVaultCard
+import com.example.ui.components.UserSignInVaultCard
 import com.example.ui.theme.AyzenixAmbientBackdrop
 import com.example.ui.theme.AyzenixDefaults
 import com.example.ui.theme.AyzenixLogoWordmark
 import com.example.ui.theme.LocalAyzenixGlassMood
 import com.example.ui.theme.MidnightInk
+import com.example.util.findActivity
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -119,23 +116,39 @@ private val registrationSyncScope = CoroutineScope(SupervisorJob() + Dispatchers
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
     onEnterPreviewMode: () -> Unit = {},
-    onEnterAurixLocalMode: (SavedAurixAccount) -> Unit = {}
+    onEnterAurixLocalMode: (SavedAurixAccount) -> Unit = {},
+    onVaultAuthSuccess: (ActiveVaultSession) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) {
         runCatching { CredentialManager.create(context) }.getOrNull()
     }
+    val vaultEngine = remember(context) { HardenedAuthVault.engine(context) }
+    val gmailRelay = remember(context) { GmailOtpRelay.engine(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showAddGoogleAccountAction by remember { mutableStateOf(false) }
+    var showGmailRelayDialog by rememberSaveable { mutableStateOf(false) }
+    var showAdminClaimDialog by rememberSaveable { mutableStateOf(false) }
+    var relayUrlState by remember { mutableStateOf(gmailRelay.getRelayWebhookUrl()) }
 
-    // 0 = Quick Sign In, 1 = Student Registration (with live ID Card Preview)
+    val configuredAdminPasscode = remember {
+        HardenedAuthVaultEngine.resolveConfiguredAdminSecret(
+            runCatching { BuildConfig.FLASHMIND_ADMIN_PASSCODE }.getOrDefault("")
+        )
+    }
+    val showFirstRunAdminClaim = remember(vaultEngine, configuredAdminPasscode) {
+        !vaultEngine.hasAdminVault() && configuredAdminPasscode.isBlank()
+    }
+
+    // 0 = Unified Sign In (Users + Admin), 1 = Register New ID
     var authMode by rememberSaveable { mutableIntStateOf(0) }
     var fullName by rememberSaveable { mutableStateOf("") }
     var rollNumber by rememberSaveable { mutableStateOf("") }
     var course by rememberSaveable { mutableStateOf("") }
+
     val cachedSsoConfig = remember(context) { AurixSsoPrefs.loadCachedSsoConfig(context) }
     var savedAurixAccounts by remember(context) {
         mutableStateOf(AurixSsoPrefs.loadSavedAccounts(context))
@@ -152,7 +165,6 @@ fun AuthScreen(
         }
     }
 
-    val textFieldColors = AyzenixDefaults.cyberTextFieldColors()
     val activeMood = LocalAyzenixGlassMood.current
     val goldAccent = activeMood.accentPrimary
 
@@ -161,455 +173,205 @@ fun AuthScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center
         ) {
-            // 1. Asymmetric Editorial Hero Block
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .widthIn(max = 440.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // 1. Sleek Executive Brand Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AyzenixLogoWordmark(style = MaterialTheme.typography.headlineMedium)
-                        Surface(
-                            color = goldAccent.copy(alpha = 0.14f),
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.35f))
-                        ) {
-                            Text(
-                                text = "STUDIO",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = goldAccent,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                    AyzenixAnimatedLogo(
+                        size = 46.dp,
+                        showHudBrackets = false,
+                        coreAccentOverride = activeMood.accentPrimary,
+                        secondaryAccentOverride = activeMood.accentSecondary,
+                        contentDescription = "FlashMind logo"
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        AyzenixLogoWordmark(style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            text = "Beyond Limits. Built in a Flash.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF9EA5B8),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(
-                        text = "Ideas to Cinema\nDecks in a Flash.",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 31.sp,
-                            lineHeight = 36.sp
-                        ),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Beyond Limits. Built in a Flash.",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = activeMood.accentSecondary,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                com.example.ui.components.AyzenixAnimatedLogo(
-                    size = 76.dp,
-                    showHudBrackets = false,
-                    coreAccentOverride = activeMood.accentPrimary,
-                    secondaryAccentOverride = activeMood.accentSecondary,
-                    contentDescription = "FlashMind animated crest"
-                )
-            }
-
-            // 2. Matte Architectural Entry Console
-            Surface(
-                color = activeMood.glassTint,
-                shape = RoundedCornerShape(26.dp),
-                border = AyzenixDefaults.subtleBorder(0.32f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                // 2. Centered Frosted Glass Auth Console
+                Surface(
+                    color = activeMood.glassTint.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(24.dp),
+                    border = AyzenixDefaults.subtleBorder(0.28f),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Clean Segmented Switcher
-                    Surface(
-                        color = activeMood.backdropBaseStart.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_mode_toggle")
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Row(
+                        // Crisp 2-Tab Pill Switcher (Sign In / Register)
+                        Surface(
+                            color = activeMood.backdropBaseStart.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .testTag("auth_mode_toggle")
                         ) {
-                            AuthModeTabPill(
-                                label = "Sign In",
-                                subLabel = "Google Sync",
-                                icon = Icons.Rounded.Login,
-                                selected = authMode == 0,
-                                accent = goldAccent,
-                                onClick = {
-                                    authMode = 0
-                                    errorMessage = null
-                                    showAddGoogleAccountAction = false
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_login")
-                            )
-                            AuthModeTabPill(
-                                label = "Student ID",
-                                subLabel = "New Profile",
-                                icon = Icons.Rounded.PersonAdd,
-                                selected = authMode == 1,
-                                accent = activeMood.accentSecondary,
-                                onClick = {
-                                    authMode = 1
-                                    errorMessage = null
-                                    showAddGoogleAccountAction = false
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_register")
-                            )
-                        }
-                    }
-
-                    AnimatedContent(
-                        targetState = authMode,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "auth_mode_content"
-                    ) { mode ->
-                        if (mode == 0) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.03f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(
+                                AuthModeTabPill(
+                                    label = "Sign In",
+                                    icon = Icons.Rounded.Login,
+                                    selected = authMode == 0,
+                                    accent = goldAccent,
+                                    onClick = {
+                                        authMode = 0
+                                        errorMessage = null
+                                        showAddGoogleAccountAction = false
+                                    },
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(goldAccent.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CloudSync,
-                                        contentDescription = null,
-                                        tint = goldAccent,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Cloud Workspace Sync",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Decks, auto-saved drafts, live classrooms & Voice Orb.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF9EA5B8)
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(
-                                    color = activeMood.backdropBaseStart.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, activeMood.accentSecondary.copy(alpha = 0.30f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(activeMood.accentSecondary.copy(alpha = 0.14f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Badge,
-                                                contentDescription = null,
-                                                tint = activeMood.accentSecondary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = fullName.ifBlank { "Your Presenter Name" },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = buildString {
-                                                    append("ID: ")
-                                                    append(rollNumber.ifBlank { "CS-2026-042" })
-                                                    if (course.isNotBlank()) {
-                                                        append(" • ")
-                                                        append(course)
-                                                    }
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = activeMood.accentSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Surface(
-                                            color = goldAccent.copy(alpha = 0.14f),
-                                            shape = CircleShape
-                                        ) {
-                                            Text(
-                                                text = "PASS",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = goldAccent,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = fullName,
-                                    onValueChange = { fullName = it },
-                                    label = { Text("Full Name *") },
-                                    placeholder = { Text("e.g. Ayush Kumar") },
-                                    singleLine = true,
-                                    colors = textFieldColors,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("register_name_input")
+                                        .weight(1f)
+                                        .testTag("auth_tab_login")
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    OutlinedTextField(
-                                        value = rollNumber,
-                                        onValueChange = { rollNumber = it },
-                                        label = { Text("Roll No / ID *") },
-                                        placeholder = { Text("CS-2026-042") },
-                                        singleLine = true,
-                                        colors = textFieldColors,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("register_roll_input")
-                                    )
-                                    OutlinedTextField(
-                                        value = course,
-                                        onValueChange = { course = it },
-                                        label = { Text("Course / Class") },
-                                        placeholder = { Text("B.Tech CSE") },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        },
-                                        singleLine = true,
-                                        colors = textFieldColors,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("register_course_input")
-                                    )
-                                }
+                                AuthModeTabPill(
+                                    label = "Register",
+                                    icon = Icons.Rounded.PersonAdd,
+                                    selected = authMode == 1,
+                                    accent = activeMood.accentSecondary,
+                                    onClick = {
+                                        authMode = 1
+                                        errorMessage = null
+                                        showAddGoogleAccountAction = false
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("auth_tab_register")
+                                )
                             }
                         }
-                    }
 
-                    val currentError = errorMessage
-                    AnimatedVisibility(visible = currentError != null) {
-                        if (currentError != null) {
-                            Surface(
-                                color = Color(0xFF3D131E),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.25f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_error_banner")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        val currentError = errorMessage
+                        AnimatedVisibility(visible = currentError != null) {
+                            if (currentError != null) {
+                                Surface(
+                                    color = Color(0xFF3D131E),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("auth_error_banner")
                                 ) {
-                                    Text(
-                                        text = currentError,
-                                        color = Color(0xFFFEE2E2),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    if (showAddGoogleAccountAction) {
-                                        androidx.compose.material3.OutlinedButton(
-                                            onClick = {
-                                                GoogleSignInHelper.openAddGoogleAccountSettings(context)
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f)),
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = currentError,
+                                            color = Color(0xFFFEE2E2),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (showAddGoogleAccountAction) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    GoogleSignInHelper.openAddGoogleAccountSettings(context)
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .testTag("auth_add_google_account_button")
+                                            ) {
+                                                Text(
+                                                    text = "Add / Check Google Account",
+                                                    color = Color(0xFFFEE2E2),
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        Button(
+                                            onClick = { runCatching { onEnterPreviewMode() } },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF00F0FF),
+                                                contentColor = Color(0xFF040816)
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(48.dp)
-                                                .testTag("auth_add_google_account_button")
+                                                .testTag("auth_bypass_to_guest_button")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PersonAdd,
-                                                contentDescription = "Open Google Account Settings",
-                                                tint = Color(0xFFFEE2E2),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Add / Check Google Account",
-                                                color = Color(0xFFFEE2E2),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Text("Continue as Guest", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (cachedSsoConfig.enabled) {
-                        val primarySavedAurix = savedAurixAccounts.firstOrNull()
-                        Surface(
-                            color = Color(0xFF0A1426),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(
-                                width = 1.5.dp,
-                                brush = Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF00F0FF).copy(alpha = 0.85f),
-                                        Color(0xFF818CF8).copy(alpha = 0.85f)
-                                    )
-                                )
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp)
-                                .clickable(enabled = !isLoading) {
-                                    if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
-                                        errorMessage = "Please enter your Full Name and Roll Number to register."
+                        AnimatedContent(
+                            targetState = authMode,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "auth_mode_content"
+                        ) { mode ->
+                            if (mode == 0) {
+                                UserSignInVaultCard(
+                                    context = context,
+                                    scope = scope,
+                                    vaultEngine = vaultEngine,
+                                    gmailRelay = gmailRelay,
+                                    relayConfigured = relayUrlState.isNotBlank(),
+                                    isLoading = isLoading,
+                                    onLoadingChange = { isLoading = it },
+                                    onError = { msg ->
+                                        errorMessage = msg
                                         showAddGoogleAccountAction = false
-                                        return@clickable
-                                    }
-                                    errorMessage = null
-                                    showAddGoogleAccountAction = false
-                                    aurixSheetError = null
-                                    aurixRestoreNotice = null
-                                    aurixFallbackLocalAccount = null
-                                    savedAurixAccounts = AurixSsoPrefs.loadSavedAccounts(context)
-                                    showAurixSsoSheet = true
-                                }
-                                .testTag("aurix_sso_login_button")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF081426),
-                                                Color(0xFF141D3D)
-                                            )
-                                        )
-                                    )
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF00F0FF).copy(alpha = 0.16f))
-                                        .border(
-                                            1.dp,
-                                            Color(0xFF00F0FF).copy(alpha = 0.45f),
-                                            RoundedCornerShape(10.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Hub,
-                                        contentDescription = null,
-                                        tint = Color(0xFF00F0FF),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (authMode == 1) {
-                                            "Register with AURIX ID"
-                                        } else {
-                                            "Login with AURIX"
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = when {
-                                            savedAurixAccounts.size > 1 ->
-                                                "${savedAurixAccounts.size} AURIX IDs saved • Tap to pick & login"
-                                            primarySavedAurix != null ->
-                                                "1-tap picker • ${primarySavedAurix.aurixId}"
-                                            else ->
-                                                "Create AURIX ID & 1-tap login • @${cachedSsoConfig.domain}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF93C5FD),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Surface(
-                                    color = Color(0xFF00F0FF).copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(999.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        Color(0xFF00F0FF).copy(alpha = 0.45f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = if (savedAurixAccounts.isNotEmpty()) "1-TAP" else "SSO",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF00F0FF),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.9.sp,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
+                                    },
+                                    onOpenRelayConfig = { showGmailRelayDialog = true },
+                                    onVaultAuthenticated = onVaultAuthSuccess,
+                                    onFirebasePhoneAuthenticated = onAuthSuccess
+                                )
+                            } else {
+                                UserRegisterVaultCard(
+                                    context = context,
+                                    scope = scope,
+                                    vaultEngine = vaultEngine,
+                                    gmailRelay = gmailRelay,
+                                    relayConfigured = relayUrlState.isNotBlank(),
+                                    fullName = fullName,
+                                    onFullNameChange = { fullName = it },
+                                    rollNumber = rollNumber,
+                                    onRollNumberChange = { rollNumber = it },
+                                    course = course,
+                                    onCourseChange = { course = it },
+                                    isLoading = isLoading,
+                                    onLoadingChange = { isLoading = it },
+                                    onError = { msg ->
+                                        errorMessage = msg
+                                        showAddGoogleAccountAction = false
+                                    },
+                                    onOpenRelayConfig = { showGmailRelayDialog = true },
+                                    onVaultRegistered = onVaultAuthSuccess
+                                )
                             }
                         }
 
@@ -623,227 +385,258 @@ fun AuthScreen(
                                 color = Color.White.copy(alpha = 0.12f)
                             )
                             Text(
-                                text = "OR USE GOOGLE",
+                                text = "or continue with",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF9EA5B8),
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                                fontWeight = FontWeight.Medium
                             )
                             HorizontalDivider(
                                 modifier = Modifier.weight(1f),
                                 color = Color.White.copy(alpha = 0.12f)
                             )
                         }
-                    }
 
-                    Button(
-                        onClick = {
-                            if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
-                                errorMessage = "Please enter your Full Name and Roll Number to register."
-                                showAddGoogleAccountAction = false
-                                return@Button
-                            }
-                            val cm = credentialManager
-                            if (cm == null) {
-                                errorMessage = "Google Credential Manager is unavailable on this device. You can add a Google account in Settings or explore in Guest Mode."
-                                showAddGoogleAccountAction = true
-                                return@Button
-                            }
-                            isLoading = true
-                            errorMessage = null
-                            showAddGoogleAccountAction = false
-                            val shouldSaveProfile = authMode == 1 && fullName.isNotBlank() && rollNumber.isNotBlank()
-                            val capturedName = fullName.trim()
-                            val capturedRoll = rollNumber.trim()
-                            val capturedCourse = course.trim()
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = cm,
-                                onAuthSuccess = {
-                                    if (shouldSaveProfile) {
-                                        val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-                                        if (!uid.isNullOrBlank()) {
-                                            val appCtx = context.applicationContext ?: context
-                                            registrationSyncScope.launch {
-                                                runCatching {
-                                                    SlideCraftRepository(appCtx).savePresenterProfile(
-                                                        PresenterProfile(
-                                                            userId = uid,
-                                                            studentName = capturedName,
-                                                            rollNumber = capturedRoll,
-                                                            course = capturedCourse
-                                                        )
-                                                    )
+                        // Compact Side-by-Side SSO Row (Google + AURIX)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
+                                        errorMessage = "Please enter your Full Name and Roll Number to register."
+                                        showAddGoogleAccountAction = false
+                                        return@Button
+                                    }
+                                    val cm = credentialManager
+                                    if (cm == null) {
+                                        errorMessage = "Google Credential Manager unavailable. Sign in with User ID/OTP or Explore as Guest."
+                                        showAddGoogleAccountAction = true
+                                        return@Button
+                                    }
+                                    isLoading = true
+                                    errorMessage = null
+                                    showAddGoogleAccountAction = false
+                                    val shouldSaveProfile = authMode == 1 && fullName.isNotBlank() && rollNumber.isNotBlank()
+                                    val capturedName = fullName.trim()
+                                    val capturedRoll = rollNumber.trim()
+                                    val capturedCourse = course.trim()
+                                    onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = cm,
+                                        onAuthSuccess = {
+                                            if (shouldSaveProfile) {
+                                                val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+                                                if (!uid.isNullOrBlank()) {
+                                                    val appCtx = context.applicationContext ?: context
+                                                    registrationSyncScope.launch {
+                                                        runCatching {
+                                                            SlideCraftRepository(appCtx).savePresenterProfile(
+                                                                PresenterProfile(
+                                                                    userId = uid,
+                                                                    studentName = capturedName,
+                                                                    rollNumber = capturedRoll,
+                                                                    course = capturedCourse
+                                                                )
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
+                                            isLoading = false
+                                            showAddGoogleAccountAction = false
+                                            onAuthSuccess()
+                                        },
+                                        onAuthErrorGuidance = { guidance ->
+                                            isLoading = false
+                                            errorMessage = guidance.message
+                                            showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
+                                        },
+                                        scope = scope,
+                                        onAuthCancelled = { guidance ->
+                                            isLoading = false
+                                            errorMessage = guidance.message
+                                            showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
                                         }
-                                    }
-                                    isLoading = false
-                                    showAddGoogleAccountAction = false
-                                    onAuthSuccess()
+                                    )
                                 },
-                                onAuthErrorGuidance = { guidance ->
-                                    isLoading = false
-                                    errorMessage = guidance.message
-                                    showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
-                                },
-                                scope = scope,
-                                onAuthCancelled = { guidance ->
-                                    isLoading = false
-                                    errorMessage = guidance.message
-                                    showAddGoogleAccountAction = guidance.showAddGoogleAccountAction
+                                enabled = !isLoading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = MidnightInk
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MidnightInk,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VerifiedUser,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Google",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
-                            )
-                        },
-                        enabled = !isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = goldAccent,
-                            contentColor = MidnightInk
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = MidnightInk,
-                                strokeWidth = 2.5.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (authMode == 1) "Register ID & Link Google" else "Continue with Google",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                            }
 
-                    Surface(
-                        color = Color.White.copy(alpha = 0.04f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isLoading) {
+                            if (cachedSsoConfig.enabled) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (authMode == 1 && (fullName.isBlank() || rollNumber.isBlank())) {
+                                            errorMessage = "Please enter your Full Name and Roll Number to register."
+                                            showAddGoogleAccountAction = false
+                                            return@OutlinedButton
+                                        }
+                                        errorMessage = null
+                                        showAddGoogleAccountAction = false
+                                        aurixSheetError = null
+                                        aurixRestoreNotice = null
+                                        aurixFallbackLocalAccount = null
+                                        savedAurixAccounts = AurixSsoPrefs.loadSavedAccounts(context)
+                                        showAurixSsoSheet = true
+                                    },
+                                    enabled = !isLoading,
+                                    border = BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.55f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color(0xFF0A1426),
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("aurix_sso_login_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Hub,
+                                        contentDescription = null,
+                                        tint = Color(0xFF00F0FF),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "AURIX SSO",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
                                 runCatching { onEnterPreviewMode() }.onFailure { err ->
                                     Log.e("Auth", "Failed to enter guest preview mode", err)
                                     errorMessage = err.localizedMessage ?: "Unable to open Guest Mode right now."
                                 }
-                            }
-                            .testTag("guest_preview_button")
-                    ) {
-                        Row(
+                            },
+                            enabled = !isLoading,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.03f),
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .height(48.dp)
+                                .testTag("guest_preview_button")
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(activeMood.accentSecondary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Explore,
-                                    contentDescription = null,
-                                    tint = activeMood.accentSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Explore as Guest",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Try the Spatial Studio, Voice AI & templates without signing in",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF9EA5B8),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = null,
+                                tint = activeMood.accentSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Explore as Guest",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open Guest Mode",
+                                contentDescription = null,
                                 tint = activeMood.accentSecondary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
+                        }
+
+                        if (showFirstRunAdminClaim) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                TextButton(
+                                    onClick = { showAdminClaimDialog = true },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("open_admin_claim_dialog_button")
+                                ) {
+                                    Text(
+                                        text = "First run? Setup Owner Admin ID",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF9EA5B8)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // 3. Sleek Horizontal Capability Showcase
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "CAPABILITIES",
+                    text = "Crafted by Ayush  •  FlashMind Studio",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF9EA5B8),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    color = Color(0xFF7D859B),
+                    textAlign = TextAlign.Center
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    BentoFeatureCard(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = "Instant 16:9 Decks",
-                        subtitle = "Mind-Stream & Spark topic to full slides.",
-                        accent = goldAccent,
-                        modifier = Modifier.width(172.dp)
-                    )
-                    BentoFeatureCard(
-                        icon = Icons.Rounded.GraphicEq,
-                        title = "Telemetry & Holo",
-                        subtitle = "3D spatial tilt & live speech pacing HUD.",
-                        accent = activeMood.accentSecondary,
-                        modifier = Modifier.width(172.dp)
-                    )
-                    BentoFeatureCard(
-                        icon = Icons.Rounded.CameraAlt,
-                        title = "DSLR Real Photos",
-                        subtitle = "Tailored realistic visuals on slides.",
-                        accent = Color(0xFF818CF8),
-                        modifier = Modifier.width(172.dp)
-                    )
-                    BentoFeatureCard(
-                        icon = Icons.Rounded.FileDownload,
-                        title = "PPTX, PDF & HTML",
-                        subtitle = "Export crisp decks ready for any stage.",
-                        accent = Color(0xFFFB7185),
-                        modifier = Modifier.width(172.dp)
-                    )
-                }
             }
-
-            Text(
-                text = "Crafted by Ayush (Class 9th)  •  Beyond Limits. Built in a Flash.",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF7D859B),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 8.dp)
-            )
         }
+    }
+
+    if (showAdminClaimDialog) {
+        FirstRunAdminClaimDialog(
+            context = context,
+            vaultEngine = vaultEngine,
+            onClaimed = { session ->
+                showAdminClaimDialog = false
+                onVaultAuthSuccess(session)
+            },
+            onDismiss = { showAdminClaimDialog = false }
+        )
+    }
+
+    if (showGmailRelayDialog) {
+        GmailOtpRelayConfigDialog(
+            initialUrl = relayUrlState,
+            onSaveUrl = { raw ->
+                if (raw.isBlank()) {
+                    gmailRelay.clearRelayWebhookUrl()
+                    relayUrlState = ""
+                    showGmailRelayDialog = false
+                } else if (gmailRelay.saveRelayWebhookUrl(raw)) {
+                    relayUrlState = gmailRelay.getRelayWebhookUrl()
+                    errorMessage = null
+                    showGmailRelayDialog = false
+                } else {
+                    errorMessage = "Enter a valid HTTPS URL (starting with https://) for the Gmail OTP mailer."
+                }
+            },
+            onDismiss = { showGmailRelayDialog = false }
+        )
     }
 
     if (showAurixSsoSheet) {
@@ -889,9 +682,7 @@ fun AuthScreen(
                         showAurixSsoSheet = false
                         onAuthSuccess()
                     },
-                    onAuthCancelled = {
-                        isLoading = false
-                    },
+                    onAuthCancelled = { isLoading = false },
                     onShowLocalFallback = { reason, fallbackAcc ->
                         isLoading = false
                         aurixFallbackLocalAccount = fallbackAcc
@@ -931,9 +722,7 @@ fun AuthScreen(
                         showAurixSsoSheet = false
                         onAuthSuccess()
                     },
-                    onAuthCancelled = {
-                        isLoading = false
-                    },
+                    onAuthCancelled = { isLoading = false },
                     onShowLocalFallback = { reason, fallbackAcc ->
                         isLoading = false
                         aurixFallbackLocalAccount = fallbackAcc
@@ -960,12 +749,10 @@ fun AuthScreen(
                             showAurixSsoSheet = false
                             onAuthSuccess()
                         } else {
-                            aurixRestoreNotice = "Connected to $email — no saved AURIX IDs yet. Create one above to back it up!"
+                            aurixRestoreNotice = "Connected to $email — no saved AURIX IDs yet."
                         }
                     },
-                    onCancelled = {
-                        isLoading = false
-                    },
+                    onCancelled = { isLoading = false },
                     onError = { msg ->
                         isLoading = false
                         aurixSheetError = msg
@@ -1019,7 +806,6 @@ fun AuthScreen(
 @Composable
 private fun AuthModeTabPill(
     label: String,
-    subLabel: String,
     icon: ImageVector,
     selected: Boolean,
     accent: Color,
@@ -1028,11 +814,13 @@ private fun AuthModeTabPill(
 ) {
     Surface(
         color = if (selected) accent else Color.Transparent,
-        shape = RoundedCornerShape(13.dp),
-        modifier = modifier.clickable(onClick = onClick)
+        shape = RoundedCornerShape(11.dp),
+        modifier = modifier
+            .height(48.dp)
+            .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1042,89 +830,29 @@ private fun AuthModeTabPill(
                 tint = if (selected) MidnightInk else Color(0xFF9EA5B8),
                 modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) MidnightInk else Color.White,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = subLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) MidnightInk.copy(alpha = 0.72f) else Color(0xFF7D859B),
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BentoFeatureCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = Color(0xFF151821).copy(alpha = 0.92f),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) MidnightInk else Color.White,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF9EA5B8),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
-
-private const val PRODUCTION_WEB_CLIENT_ID = "619830380244-r1mgo6h9cbjm8r8gvtnf3rr7vfo2knvu.apps.googleusercontent.com"
 
 internal fun resolveWebClientId(context: Context): String {
     val fromRes = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Throwable) {
         null
-    }
-    return if (!fromRes.isNullOrBlank() && !fromRes.contains("placeholder")) {
+    }.orEmpty().trim()
+    return if (fromRes.isNotBlank() && !fromRes.contains("placeholder", ignoreCase = true)) {
         fromRes
     } else {
-        PRODUCTION_WEB_CLIENT_ID
+        ""
     }
 }
 
@@ -1141,6 +869,10 @@ fun attemptAutoSignIn(
         return
     }
     val clientId = resolveWebClientId(context)
+    if (clientId.isBlank()) {
+        onUnauthenticated()
+        return
+    }
     val activity = context.findActivity()
     if (activity == null) {
         onUnauthenticated()
@@ -1181,6 +913,15 @@ fun onGoogleSignInClicked(
     onAuthCancelled: (GoogleSignInErrorGuidance) -> Unit = {},
     onAuthErrorGuidance: (GoogleSignInErrorGuidance) -> Unit = { onAuthError(it.message) }
 ) {
+    val clientId = resolveWebClientId(context)
+    if (clientId.isBlank()) {
+        val guidance = GoogleSignInErrorGuidance(
+            message = "Google OAuth client ID is not configured in google-services. Sign in above or Explore as Guest."
+        )
+        onAuthError(guidance.message)
+        onAuthErrorGuidance(guidance)
+        return
+    }
     val activity = context.findActivity()
     if (activity == null) {
         val guidance = GoogleSignInErrorGuidance(
@@ -1191,7 +932,6 @@ fun onGoogleSignInClicked(
         return
     }
     scope.launch {
-        val clientId = resolveWebClientId(context)
         when (
             val outcome = GoogleSignInHelper.signInWithGoogle(
                 activity = activity,
@@ -1210,9 +950,7 @@ fun onGoogleSignInClicked(
                     onAuthErrorGuidance(guidance)
                 }
             }
-            is GoogleSignInOutcome.Cancelled -> {
-                onAuthCancelled(outcome.guidance)
-            }
+            is GoogleSignInOutcome.Cancelled -> onAuthCancelled(outcome.guidance)
             is GoogleSignInOutcome.Failure -> {
                 onAuthError(outcome.guidance.message)
                 onAuthErrorGuidance(outcome.guidance)
@@ -1273,11 +1011,11 @@ private fun performAurixOneTapSignIn(
         return
     }
 
-    if (credentialManager == null) {
+    val clientId = resolveWebClientId(context)
+    if (credentialManager == null || clientId.isBlank()) {
         onShowLocalFallback("Cloud credential sync unavailable on this device.", aurixAccount)
         return
     }
-    val clientId = resolveWebClientId(context)
     val activity = context.findActivity()
     if (activity == null) {
         onShowLocalFallback("Could not attach Android sign-in window.", aurixAccount)
@@ -1314,12 +1052,8 @@ private fun performAurixOneTapSignIn(
                     )
                 )
             }
-            is GoogleSignInOutcome.Cancelled -> {
-                onAuthCancelled()
-            }
-            is GoogleSignInOutcome.Failure -> {
-                onShowLocalFallback(outcome.guidance.message.take(160), aurixAccount)
-            }
+            is GoogleSignInOutcome.Cancelled -> onAuthCancelled()
+            is GoogleSignInOutcome.Failure -> onShowLocalFallback(outcome.guidance.message.take(160), aurixAccount)
         }
     }
 }
@@ -1374,11 +1108,11 @@ private fun restoreAurixAccountsFromCloud(
     onCancelled: () -> Unit,
     onError: (String) -> Unit
 ) {
-    if (credentialManager == null) {
+    val clientId = resolveWebClientId(context)
+    if (credentialManager == null || clientId.isBlank()) {
         onError("Google Credential Manager is unavailable on this device.")
         return
     }
-    val clientId = resolveWebClientId(context)
     val activity = context.findActivity()
     if (activity == null) {
         onError("Unable to open Android sign-in window. Please reopen the app.")

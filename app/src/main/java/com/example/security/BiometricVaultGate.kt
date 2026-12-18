@@ -13,6 +13,22 @@ object BiometricVaultGate {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        authenticateVaultPortal(
+            activity = activity,
+            title = "FLASHMIND ROOT SECURE GATE",
+            subtitle = "Authenticate fingerprint, face, or device PIN",
+            onSuccess = onSuccess,
+            onError = onError
+        )
+    }
+
+    fun authenticateVaultPortal(
+        activity: FragmentActivity,
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         val biometricManager = BiometricManager.from(activity)
         val canAuth = biometricManager.canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -20,7 +36,7 @@ object BiometricVaultGate {
         )
 
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-            // Fallback if biometric/device credential not enrolled on emulator/device
+            // Device/emulator has no biometric or PIN enrolled; allow TOTP/OTP + password flow to complete
             onSuccess()
             return
         }
@@ -37,23 +53,24 @@ object BiometricVaultGate {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                        errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                        errorCode == BiometricPrompt.ERROR_USER_CANCELED
                     ) {
+                        onError("Biometric verification cancelled.")
+                    } else {
                         onError(errString.toString())
                     }
                 }
 
                 override fun onAuthenticationFailed() {
                     super.onAuthenticationFailed()
-                    // Prompt remains open for retry
                 }
             }
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("AYZENIX ROOT SECURE GATE")
-            .setSubtitle("Authenticate biometric fingerprint or PIN for AYZ-HCK-0001")
+            .setTitle(title)
+            .setSubtitle(subtitle)
             .setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -62,8 +79,8 @@ object BiometricVaultGate {
 
         runCatching {
             biometricPrompt.authenticate(promptInfo)
-        }.onFailure {
-            onSuccess()
+        }.onFailure { err ->
+            onError(err.localizedMessage ?: "Biometric prompt unavailable.")
         }
     }
 }

@@ -162,10 +162,15 @@ class MainViewModel(
     private val currentUserDisplayName: String = "",
     private val isGuestPreview: Boolean = false,
     private val guestAurixHandle: String = "",
-    private val guestAurixWorkspace: String = ""
+    private val guestAurixWorkspace: String = "",
+    private val vaultAdminAccess: Boolean = false
 ) : ViewModel() {
 
-    private val initialRole = if (!isGuestPreview && repository.isCurrentUserOwner()) UserRole.OWNER else UserRole.STUDENT
+    private val initialRole = when {
+        !isGuestPreview && repository.isCurrentUserOwner() -> UserRole.OWNER
+        vaultAdminAccess -> UserRole.OWNER
+        else -> UserRole.STUDENT
+    }
 
     private val _guestPreviewDecks = MutableStateFlow(
         if (isGuestPreview) buildSamplePreviewDecks(currentUserId) else emptyList()
@@ -230,7 +235,13 @@ class MainViewModel(
     }
 
     val userRole: StateFlow<UserRole> = (
-        if (isGuestPreview) flowOf(UserRole.STUDENT) else repository.observeUserRole(currentUserId)
+        when {
+            isGuestPreview && vaultAdminAccess -> flowOf(UserRole.OWNER)
+            isGuestPreview -> flowOf(UserRole.STUDENT)
+            else -> repository.observeUserRole(currentUserId).map { resolved ->
+                if (vaultAdminAccess && !resolved.hasAdminAccess) UserRole.OWNER else resolved
+            }
+        }
     )
         .catch { error ->
             if (error is CancellationException) throw error
@@ -277,7 +288,7 @@ class MainViewModel(
 
     val adminsList: StateFlow<List<AdminUserRecord>> = canManageTeam
         .flatMapLatest { canManage ->
-            if (!canManage) flowOf(emptyList()) else repository.observeAdmins()
+            if (isGuestPreview || !canManage) flowOf(emptyList()) else repository.observeAdmins()
         }
         .catch { error ->
             if (error is CancellationException) throw error
@@ -288,7 +299,7 @@ class MainViewModel(
 
     val adminInvites: StateFlow<List<AdminInvite>> = canManageTeam
         .flatMapLatest { canManage ->
-            if (!canManage) flowOf(emptyList()) else repository.observeAdminInvites()
+            if (isGuestPreview || !canManage) flowOf(emptyList()) else repository.observeAdminInvites()
         }
         .catch { error ->
             if (error is CancellationException) throw error
@@ -455,7 +466,7 @@ class MainViewModel(
 
     val allSupportTickets: StateFlow<List<SupportTicket>> = userRole
         .flatMapLatest { role ->
-            if (!role.canModerateDecks) {
+            if (isGuestPreview || !role.canModerateDecks) {
                 flowOf(emptyList())
             } else {
                 repository.observeAllSupportTickets()
@@ -4098,7 +4109,8 @@ class MainViewModel(
             currentUserDisplayName: String = "",
             isGuestPreview: Boolean = false,
             guestAurixHandle: String = "",
-            guestAurixWorkspace: String = ""
+            guestAurixWorkspace: String = "",
+            vaultAdminAccess: Boolean = false
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
@@ -4123,7 +4135,8 @@ class MainViewModel(
                     currentUserDisplayName = currentUserDisplayName,
                     isGuestPreview = isGuestPreview,
                     guestAurixHandle = guestAurixHandle,
-                    guestAurixWorkspace = guestAurixWorkspace
+                    guestAurixWorkspace = guestAurixWorkspace,
+                    vaultAdminAccess = vaultAdminAccess
                 )
             }
         }

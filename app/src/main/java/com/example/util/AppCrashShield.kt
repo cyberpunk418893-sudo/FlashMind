@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,9 +23,10 @@ data class CrashReportSnapshot(
 }
 
 /**
- * Permanent Crash-Proof Global Guard (AppCrashShield):
- * Intercepts any uncaught exception across background threads and UI,
- * persists the diagnostic trace locally, and prevents fatal force-close loops.
+ * Global crash telemetry guard (AppCrashShield):
+ * Persists diagnostic stack traces synchronously before delegating fatal/main-thread
+ * crashes cleanly to the OS (preventing dead UI Looper hangs) while containing
+ * recoverable background-thread exceptions safely.
  */
 object AppCrashShield {
 
@@ -41,19 +43,17 @@ object AppCrashShield {
                 runCatching {
                     recordCrash(appCtx, thread.name, throwable)
                 }
-                // Permanent Jugar: Swallow non-fatal coroutine / unhandled UI thread exceptions
-                // to keep the app alive and show the AI Doctor self-healing recovery modal!
                 try {
-                    val message = throwable.message.orEmpty()
-                    val isFatalSystemError = throwable is OutOfMemoryError ||
-                        throwable is StackOverflowError ||
-                        message.contains("system", ignoreCase = true)
+                    val isMainThread = Looper.myLooper() == Looper.getMainLooper() ||
+                        thread == Looper.getMainLooper().thread ||
+                        thread.name == "main"
+                    val isFatalSystemError = throwable is Error || isMainThread
                     if (isFatalSystemError && previousHandler != null) {
                         previousHandler.uncaughtException(thread, throwable)
                     } else {
-                        Log.e("AppCrashShield", "Intercepted & contained uncaught exception safely: ${throwable.message}", throwable)
+                        Log.e("AppCrashShield", "Contained background thread exception safely: ${throwable.message}", throwable)
                     }
-                } catch (t: Throwable) {
+                } catch (_: Throwable) {
                     previousHandler?.uncaughtException(thread, throwable)
                 }
             }

@@ -6,12 +6,12 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import com.example.model.BluePulseCopilotAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -139,9 +139,11 @@ import com.example.data.configureAppCheck
 import com.example.model.DeckStatus
 import com.example.model.PresentationDeck
 import com.example.model.SlideThemeId
+import com.example.security.ActiveVaultSession
 import com.example.security.AurixAccountCodec
 import com.example.security.AurixSsoPrefs
 import com.example.security.DeepLinkValidator
+import com.example.security.HardenedAuthVault
 import com.example.security.SavedAurixAccount
 import com.example.ui.components.AppEvolutionTimelineDialog
 import com.example.ui.components.AyzenixDhakarLoadingOverlay
@@ -224,7 +226,7 @@ enum class MainTab(
     ADMIN("Admin", Icons.Rounded.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, "nav_admin")
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var incomingDeepLinkUri by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -484,6 +486,9 @@ fun AppContent(
     var previewAurixDisplayName by rememberSaveable { mutableStateOf("") }
     var previewAurixHandle by rememberSaveable { mutableStateOf("") }
     var previewAurixWorkspace by rememberSaveable { mutableStateOf("") }
+    var activeVaultSession by remember(context) {
+        mutableStateOf(HardenedAuthVault.readActiveSession(context))
+    }
 
     LaunchedEffect(incomingDeepLinkUri, firebaseAuth) {
         val rawUri = incomingDeepLinkUri ?: return@LaunchedEffect
@@ -503,7 +508,8 @@ fun AppContent(
     }
 
     val user = currentUser
-    if (user == null && !isInPreviewMode) {
+    val vault = activeVaultSession
+    if (user == null && vault == null && !isInPreviewMode) {
         AuthScreen(
             onAuthSuccess = {
                 currentUser = runCatching { firebaseAuth?.currentUser }.getOrNull()
@@ -519,34 +525,52 @@ fun AppContent(
                 previewAurixHandle = aurixAccount.aurixId
                 previewAurixWorkspace = aurixAccount.workspace
                 isInPreviewMode = true
+            },
+            onVaultAuthSuccess = { session ->
+                activeVaultSession = session
+                isInPreviewMode = false
             }
         )
     } else {
-        val isGuest = user == null
-        val uid = user?.uid ?: if (previewAurixHandle.isNotBlank()) {
-            "aurix_local_${previewAurixHandle.lowercase().replace(Regex("[^a-z0-9]"), "_").take(32)}"
-        } else {
-            "preview_explorer_guest"
+        val isGuestOrLocalOnly = user == null
+        val uid = when {
+            user != null -> user.uid
+            vault != null -> "vault_${vault.normalizedId}"
+            previewAurixHandle.isNotBlank() ->
+                "aurix_local_${previewAurixHandle.lowercase().replace(Regex("[^a-z0-9]"), "_").take(32)}"
+            else -> "preview_explorer_guest"
         }
-        val displayName = user?.displayName?.takeIf { it.isNotBlank() }
-            ?: if (user != null) "FlashMind Creator" else previewAurixDisplayName.ifBlank { "Preview Explorer" }
-        val email = user?.email?.takeIf { it.isNotBlank() }
-            ?: if (user != null) "creator@flashmind.app" else previewAurixHandle.ifBlank { "preview@flashmind.demo" }
+        val displayName = when {
+            user?.displayName?.isNotBlank() == true -> user.displayName!!
+            vault != null -> vault.displayName
+            user != null -> user.phoneNumber?.takeIf { it.isNotBlank() } ?: "FlashMind Creator"
+            else -> previewAurixDisplayName.ifBlank { "Preview Explorer" }
+        }
+        val email = when {
+            user?.email?.isNotBlank() == true -> user.email!!
+            user?.phoneNumber?.isNotBlank() == true -> user.phoneNumber!!
+            vault != null -> vault.emailOrPhone.ifBlank { "${vault.userId}@vault.flashmind.local" }
+            user != null -> "creator@flashmind.app"
+            else -> previewAurixHandle.ifBlank { "preview@flashmind.demo" }
+        }
 
-        key(uid) {
+        key(uid, vault?.isAdmin ?: false) {
             MainWorkspace(
                 currentUserId = uid,
                 userDisplayName = displayName,
                 userEmail = email,
-                isGuestPreview = isGuest,
-                guestAurixHandle = if (isGuest) previewAurixHandle else "",
-                guestAurixWorkspace = if (isGuest) previewAurixWorkspace else "",
+                isGuestPreview = isGuestOrLocalOnly,
+                vaultAdminAccess = vault?.isAdmin == true,
+                guestAurixHandle = if (isGuestOrLocalOnly && vault == null) previewAurixHandle else "",
+                guestAurixWorkspace = if (isGuestOrLocalOnly && vault == null) previewAurixWorkspace else "",
                 incomingDeepLinkUri = incomingDeepLinkUri,
                 onConsumeDeepLinkUri = onConsumeDeepLinkUri,
                 onSelectGlassMood = onSelectGlassMood,
                 reduceMotionBackdrop = reduceMotionBackdrop,
                 onToggleReduceMotion = onToggleReduceMotion,
                 onExitPreviewMode = {
+                    HardenedAuthVault.clearActiveSession(context)
+                    activeVaultSession = null
                     isInPreviewMode = false
                     previewAurixDisplayName = ""
                     previewAurixHandle = ""
@@ -564,6 +588,7 @@ private fun MainWorkspace(
     userDisplayName: String,
     userEmail: String,
     isGuestPreview: Boolean = false,
+    vaultAdminAccess: Boolean = false,
     guestAurixHandle: String = "",
     guestAurixWorkspace: String = "",
     incomingDeepLinkUri: String? = null,
@@ -582,14 +607,15 @@ private fun MainWorkspace(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val viewModel: MainViewModel = viewModel(
-        key = currentUserId,
+        key = "${currentUserId}_$vaultAdminAccess",
         factory = MainViewModel.provideFactory(
             currentUserId = currentUserId,
             currentUserEmail = userEmail,
             currentUserDisplayName = userDisplayName,
             isGuestPreview = isGuestPreview,
             guestAurixHandle = guestAurixHandle,
-            guestAurixWorkspace = guestAurixWorkspace
+            guestAurixWorkspace = guestAurixWorkspace,
+            vaultAdminAccess = vaultAdminAccess
         )
     )
 
@@ -1042,10 +1068,13 @@ private fun MainWorkspace(
             onConfirmLogout = {
                 showLogoutConfirm = false
                 showProfileModal = false
+                HardenedAuthVault.clearActiveSession(context)
                 if (isGuestPreview) {
                     onExitPreviewMode()
                 } else {
-                    signOutUser(credentialManager, scope)
+                    signOutUser(credentialManager, scope) {
+                        onExitPreviewMode()
+                    }
                 }
             },
             onDismiss = { showLogoutConfirm = false }

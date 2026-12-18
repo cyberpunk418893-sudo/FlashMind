@@ -174,4 +174,40 @@ class GuestModeAndAuthCrashTest {
         assertTrue(formatted.contains("• First bold bullet"))
         assertTrue(formatted.contains("1. First code step"))
     }
+
+    @Test
+    fun `AuthScreen renders compact unified Sign In and Register tabs without separate Admin tab`() {
+        composeTestRule.mainClock.autoAdvance = false
+        repeat(4) {
+            composeTestRule.mainClock.advanceTimeBy(500L)
+            composeTestRule.waitForIdle()
+        }
+
+        assertTrue(composeTestRule.onAllNodesWithTag("auth_tab_login").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("auth_tab_register").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(
+            "Separate Admin tab must not exist",
+            composeTestRule.onAllNodesWithTag("auth_tab_admin").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(composeTestRule.onAllNodesWithTag("login_user_id_input").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("login_password_input").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("google_sign_in_button").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("guest_preview_button").fetchSemanticsNodes().isNotEmpty())
+
+        composeTestRule.onAllNodesWithTag("auth_tab_register")[0].performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.waitForIdle()
+        assertTrue(composeTestRule.onAllNodesWithTag("register_user_id_input").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("register_password_input").fetchSemanticsNodes().isNotEmpty())
+
+        val claimButtons = composeTestRule.onAllNodesWithTag("open_admin_claim_dialog_button").fetchSemanticsNodes()
+        if (claimButtons.isNotEmpty()) {
+            composeTestRule.onAllNodesWithTag("open_admin_claim_dialog_button")[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeTestRule.mainClock.advanceTimeBy(400L)
+            composeTestRule.waitForIdle()
+            assertTrue(composeTestRule.onAllNodesWithTag("admin_setup_id_input").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(composeTestRule.onAllNodesWithTag("admin_setup_password_input").fetchSemanticsNodes().isNotEmpty())
+        }
+    }
 }
