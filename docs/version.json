@@ -1,11 +1,12 @@
 {
   "appName": "FlashMind",
   "packageName": "com.ayush.flashmind.sovereign",
-  "versionCode": 32,
-  "versionName": "32.0.0",
+  "versionCode": 33,
+  "versionName": "33.0.0",
+  "buildId": "FM-B33-20261219",
   "apkFile": "FlashMind.apk",
-  "downloadUrl": "FlashMind.apk?v=32",
-  "updatedAt": "2026-12-19T12:15:42Z",
+  "downloadUrl": "FlashMind.apk?v=33",
+  "updatedAt": "2026-12-19T12:32:00Z",
   "distribution": "private_closed_source",
   "status": "production_stable"
 }

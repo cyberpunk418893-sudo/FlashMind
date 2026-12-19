@@ -133,10 +133,12 @@ object PhoneOtpHelper {
         if (cleanCode.length != 6 || !cleanCode.all { it.isDigit() }) {
             return Result.failure(IllegalArgumentException("Enter the 6-digit SMS OTP code."))
         }
+        val firebaseAuth = runCatching { Firebase.auth }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Firebase Phone Auth is unavailable (missing app/google-services.json)."))
         return runCatching {
             val credential = PhoneAuthProvider.getCredential(verificationId, cleanCode)
-            val result = Firebase.auth.signInWithCredential(credential).await()
-            result.user ?: Firebase.auth.currentUser
+            val result = firebaseAuth.signInWithCredential(credential).await()
+            result.user ?: firebaseAuth.currentUser
         }
     }
 

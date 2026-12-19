@@ -77,9 +77,9 @@ import com.example.ui.theme.LocalAyzenixGlassMood
 import com.example.ui.theme.MidnightInk
 
 enum class SecondFactorChannel(val label: String, val icon: ImageVector) {
-    AUTHENTICATOR_TOTP("Authenticator", Icons.Rounded.QrCode2),
-    MOBILE_SMS_OTP("Mobile OTP", Icons.Rounded.PhoneAndroid),
-    GMAIL_OTP("Gmail OTP", Icons.Rounded.Email)
+    AUTHENTICATOR_TOTP("2FA App", Icons.Rounded.QrCode2),
+    MOBILE_SMS_OTP("SMS OTP", Icons.Rounded.PhoneAndroid),
+    GMAIL_OTP("Gmail", Icons.Rounded.Email)
 }
 
 @Composable

@@ -23,7 +23,7 @@ class AyzenixMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d(TAG, "FCM token refreshed")
-        val user = Firebase.auth.currentUser ?: return
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return
         serviceScope.launch {
             runCatching {
                 val repo = SlideCraftRepository(applicationContext)

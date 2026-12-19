@@ -4116,11 +4116,12 @@ class MainViewModel(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val db = FirestoreProvider.getDb(app.applicationContext)
+                val db = FirestoreProvider.getDbOrNull(app.applicationContext)
                 val localDb = AppDatabase.getInstance(app.applicationContext)
+                val effectiveGuestMode = isGuestPreview || db == null
                 MainViewModel(
                     repository = SlideCraftRepository(
-                        db = db,
+                        rawDb = db,
                         appContext = app.applicationContext
                     ),
                     historyRepository = PresentationHistoryRepository(
@@ -4133,7 +4134,7 @@ class MainViewModel(
                     currentUserId = currentUserId,
                     currentUserEmail = currentUserEmail,
                     currentUserDisplayName = currentUserDisplayName,
-                    isGuestPreview = isGuestPreview,
+                    isGuestPreview = effectiveGuestMode,
                     guestAurixHandle = guestAurixHandle,
                     guestAurixWorkspace = guestAurixWorkspace,
                     vaultAdminAccess = vaultAdminAccess

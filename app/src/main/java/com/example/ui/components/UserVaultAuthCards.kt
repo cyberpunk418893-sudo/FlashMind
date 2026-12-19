@@ -566,12 +566,9 @@ fun UserRegisterVaultCard(
             OutlinedTextField(
                 value = regUserId,
                 onValueChange = { regUserId = it },
-                label = { Text("User ID *") },
+                label = { Text("User ID *", maxLines = 1) },
                 placeholder = { Text("ayush.2026") },
                 singleLine = true,
-                leadingIcon = {
-                    Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
                 colors = textFieldColors,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -581,11 +578,8 @@ fun UserRegisterVaultCard(
             OutlinedTextField(
                 value = course,
                 onValueChange = onCourseChange,
-                label = { Text("Course") },
+                label = { Text("Course", maxLines = 1) },
                 placeholder = { Text("B.Tech") },
-                leadingIcon = {
-                    Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
                 singleLine = true,
                 colors = textFieldColors,
                 shape = RoundedCornerShape(14.dp),

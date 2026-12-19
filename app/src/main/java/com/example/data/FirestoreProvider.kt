@@ -16,22 +16,33 @@ object FirestoreProvider {
     @Volatile
     private var configuredDbId: String? = null
 
-    fun getDb(context: Context): FirebaseFirestore {
+    fun isFirebaseInitialized(context: Context): Boolean {
         val appCtx = context.applicationContext ?: context
-        runCatching {
+        return runCatching {
             if (com.google.firebase.FirebaseApp.getApps(appCtx).isEmpty()) {
                 com.google.firebase.FirebaseApp.initializeApp(appCtx)
             }
+            com.google.firebase.FirebaseApp.getApps(appCtx).isNotEmpty()
+        }.getOrDefault(false)
+    }
+
+    fun getDbOrNull(context: Context): FirebaseFirestore? {
+        val appCtx = context.applicationContext ?: context
+        if (!isFirebaseInitialized(appCtx)) {
+            return null
         }
         val dbId = runCatching { appCtx.getString(R.string.firestore_database_id) }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
-        val db = if (dbId != null) {
-            runCatching { FirebaseFirestore.getInstance(dbId) }
-                .getOrElse { FirebaseFirestore.getInstance() }
-        } else {
-            FirebaseFirestore.getInstance()
-        }
+        val db = runCatching {
+            if (dbId != null) {
+                runCatching { FirebaseFirestore.getInstance(dbId) }
+                    .getOrElse { FirebaseFirestore.getInstance() }
+            } else {
+                FirebaseFirestore.getInstance()
+            }
+        }.getOrNull() ?: return null
+
         val cacheKey = dbId ?: "(default)"
         if (configuredDbId != cacheKey) {
             synchronized(this) {
@@ -56,5 +67,10 @@ object FirestoreProvider {
             }
         }
         return db
+    }
+
+    fun getDb(context: Context): FirebaseFirestore {
+        return getDbOrNull(context)
+            ?: throw IllegalStateException("Firebase is not initialized (app/google-services.json missing).")
     }
 }

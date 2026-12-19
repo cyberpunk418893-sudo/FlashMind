@@ -210,4 +210,16 @@ class GuestModeAndAuthCrashTest {
             assertTrue(composeTestRule.onAllNodesWithTag("admin_setup_password_input").fetchSemanticsNodes().isNotEmpty())
         }
     }
+
+    @Test
+    fun `SlideCraftRepository safely handles missing Firestore without crashing`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val repo = com.example.data.SlideCraftRepository(
+            rawDb = null,
+            auth = null,
+            appContext = context
+        )
+        org.junit.Assert.assertFalse(repo.hasFirestoreBackend)
+        org.junit.Assert.assertFalse(repo.isCurrentUserOwner())
+    }
 }

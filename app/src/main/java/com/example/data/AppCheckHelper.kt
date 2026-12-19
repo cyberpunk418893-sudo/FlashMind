@@ -22,6 +22,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         if (FirebaseApp.getApps(appCtx).isEmpty()) {
             FirebaseApp.initializeApp(appCtx)
         }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            Log.w(TAG, "Skipping App Check: Firebase is not initialized (app/google-services.json missing).")
+            return
+        }
 
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)

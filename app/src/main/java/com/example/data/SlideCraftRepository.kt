@@ -62,12 +62,17 @@ import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SlideCraftRepository(
-    private val db: FirebaseFirestore,
+    private val rawDb: FirebaseFirestore?,
     private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull(),
     private val appContext: Context? = null
 ) {
+    val hasFirestoreBackend: Boolean get() = rawDb != null
+
+    private val db: FirebaseFirestore
+        get() = rawDb ?: throw IllegalStateException("Cloud sync unavailable: app/google-services.json is missing in this build.")
+
     constructor(context: Context) : this(
-        db = FirestoreProvider.getDb(context),
+        rawDb = FirestoreProvider.getDbOrNull(context),
         appContext = context.applicationContext
     )
 
