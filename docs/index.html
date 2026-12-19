@@ -165,7 +165,7 @@
     <header class="hero container">
       <div class="pill-announcement">
         <span class="dot"></span>
-        FLASHMIND SOVEREIGN V30 • PRODUCTION STABLE & AI DOCTOR
+        FLASHMIND SOVEREIGN V32 • FRESH BUILD & UNIFIED LOGIN
       </div>
 
       <h2 class="hero-title">
@@ -251,7 +251,7 @@
       <div class="download-card-box">
         <div class="download-details">
           <div class="tagline">OFFICIAL DIRECT PACKAGE • <span class="dynamic-build-date" style="color: var(--emerald);">AUTO-SYNCED PRIVATE BUILD</span></div>
-          <h3>FlashMind APK <span class="dynamic-version-name">v30.0.0</span></h3>
+          <h3>FlashMind APK <span class="dynamic-version-name">v32.0.0</span></h3>
           <p style="color: #94A3B8; font-size: 14px; margin-bottom: 20px;">
             The complete all-in-one edition with Google Sign-In, Guest Mode, Cloud Sync, and AI Engines pre-configured.
           </p>
@@ -267,9 +267,9 @@
             </li>
           </ul>
 
-          <a href="FlashMind.apk" id="direct-apk-btn" class="btn-primary" style="padding: 16px 36px;">
+          <a href="FlashMind.apk?v=32" id="direct-apk-btn" class="btn-primary" style="padding: 16px 36px;">
             <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-            Direct Download APK (46 MB)
+            Direct Download APK (Latest)
           </a>
         </div>
 
@@ -354,6 +354,24 @@
             document.querySelectorAll('.live-download-count').forEach(function(el) {
               el.textContent = total.toLocaleString();
             });
+          }
+        }).catch(function(){});
+
+      // Fetch latest published version.json to prevent stale cached APK downloads
+      fetch('version.json?t=' + Date.now())
+        .then(function(res) { return res.ok ? res.json() : null; })
+        .then(function(meta) {
+          if (!meta || !meta.versionCode) return;
+          var verName = 'v' + (meta.versionName || meta.versionCode);
+          document.querySelectorAll('.dynamic-version-name').forEach(function(el) {
+            el.textContent = verName;
+          });
+          var apkHref = 'FlashMind.apk?v=' + encodeURIComponent(meta.versionCode);
+          var btn = document.getElementById('direct-apk-btn');
+          if (btn) btn.setAttribute('href', apkHref);
+          var dateEl = document.querySelector('.dynamic-build-date');
+          if (dateEl && meta.updatedAt) {
+            dateEl.textContent = 'UPDATED ' + meta.updatedAt.slice(0, 10) + ' • BUILD ' + meta.versionCode;
           }
         }).catch(function(){});
     })();

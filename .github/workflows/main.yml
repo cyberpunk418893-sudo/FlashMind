@@ -34,14 +34,16 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
     - name: Build Official APK
-      run: ./gradlew assembleDebug
+      run: ./gradlew :app:assembleDebug --no-build-cache
     - name: Publish APK & Version Manifest to Private Website Folder (docs/)
       run: |
         mkdir -p docs
         cp app/build/outputs/apk/debug/app-debug.apk docs/FlashMind.apk
         cp app/build/outputs/apk/debug/app-debug.apk docs/flashmind-latest.apk
-        VCODE=$(grep -E "versionCode\s*=" app/build.gradle.kts | head -n1 | grep -oE "[0-9]+" || echo "30")
-        VNAME=$(grep -E "versionName\s*=" app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "30.0.0")
+        VCODE=$(grep -E "versionCode\s*=" app/build.gradle.kts | head -n1 | grep -oE "[0-9]+" || echo "32")
+        VNAME=$(grep -E "versionName\s*=" app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "32.0.0")
+        echo "VCODE=$VCODE" >> "$GITHUB_ENV"
+        echo "Publishing FlashMind APK versionName=$VNAME versionCode=$VCODE"
         NOW_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         cat > docs/version.json <<EOF
         {
@@ -50,7 +52,7 @@ jobs:
           "versionCode": $VCODE,
           "versionName": "$VNAME",
           "apkFile": "FlashMind.apk",
-          "downloadUrl": "FlashMind.apk",
+          "downloadUrl": "FlashMind.apk?v=$VCODE",
           "updatedAt": "$NOW_UTC",
           "distribution": "private_closed_source",
           "status": "production_stable"
@@ -63,7 +65,8 @@ jobs:
         git config user.email "cyberpunk418893@gmail.com"
         git add docs/FlashMind.apk docs/flashmind-latest.apk docs/version.json
         if ! git diff --cached --quiet; then
-          git commit -m "Auto-publish FlashMind APK to website [skip ci]"
+          git commit -m "Auto-publish FlashMind APK v${VCODE:-latest} to website [skip ci]"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
           git push
         fi
     - name: Upload Private Build Artifact

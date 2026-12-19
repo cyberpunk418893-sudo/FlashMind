@@ -598,7 +598,7 @@ fun AuthScreen(
                 }
 
                 Text(
-                    text = "Crafted by Ayush  •  FlashMind Studio",
+                    text = "FlashMind v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.FLASHMIND_BUILD_ID} • Ayush",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF7D859B),
                     textAlign = TextAlign.Center
